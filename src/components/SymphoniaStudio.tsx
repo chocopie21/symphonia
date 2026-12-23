@@ -117,6 +117,15 @@ export function SymphoniaStudio() {
     message: "",
   });
 
+  // Detect desktop tab-audio support (mobile Chrome/Safari do not support getDisplayMedia)
+  const [supportsTabAudioCapture, setSupportsTabAudioCapture] = useState(false);
+
+  useEffect(() => {
+    const isMobileUa = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const hasDisplayMedia = Boolean(navigator.mediaDevices?.getDisplayMedia);
+    setSupportsTabAudioCapture(!isMobileUa && hasDisplayMedia);
+  }, []);
+
   // Refs for 60fps canvas + YouTube/Audio/Video master clock
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const samplerCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -139,6 +148,11 @@ export function SymphoniaStudio() {
   const lastContrastWallRef = useRef<number>(0);
 
   const activeYtCandidate = ytCandidates[ytCandidateIdx] ?? null;
+
+  const previewAudioProxyUrl = useMemo(() => {
+    if (!selectedTrack?.previewUrl) return null;
+    return `/api/audio-proxy?url=${encodeURIComponent(selectedTrack.previewUrl)}`;
+  }, [selectedTrack?.previewUrl]);
 
   const clipRecommendations = useMemo(
     () => recommendClipHighlights(lines, selectedTrack?.title),
@@ -949,44 +963,55 @@ export function SymphoniaStudio() {
     [handleUploadAudioFile, handleUploadImage, handleUploadVideo],
   );
 
-  const handleExportFast = useCallback(async () => {
-    pausePlayback();
-    const baseName = selectedTrack
-      ? `symphonia-${selectedTrack.artist}-${selectedTrack.title}`
-      : "symphonia-lyric-video";
+  const handleExportFast = useCallback(
+    async (forceMute = false) => {
+      pausePlayback();
+      const baseName = selectedTrack
+        ? `symphonia-${selectedTrack.artist}-${selectedTrack.title}`
+        : "symphonia-lyric-video";
 
-    await exportSymphoniaVideo({
+      await exportSymphoniaVideo({
+        aspectRatio,
+        background,
+        typography,
+        lines,
+        exportStartSec,
+        exportDurationSec,
+        syncTrimSec,
+        audioSourceMode: forceMute ? "mute" : audioSourceMode,
+        previewAudioUrl: forceMute ? null : previewAudioProxyUrl,
+        uploadedAudioUrl,
+        videoElement: videoElRef.current,
+        imageElement: imageElRef.current,
+        fileName: baseName,
+        onProgress: setExportProgress,
+      });
+    },
+    [
       aspectRatio,
-      background,
-      typography,
-      lines,
-      exportStartSec,
-      exportDurationSec,
-      syncTrimSec,
       audioSourceMode,
+      background,
+      exportDurationSec,
+      exportStartSec,
+      lines,
+      pausePlayback,
+      previewAudioProxyUrl,
+      selectedTrack,
+      syncTrimSec,
+      typography,
       uploadedAudioUrl,
-      videoElement: videoElRef.current,
-      imageElement: imageElRef.current,
-      fileName: baseName,
-      onProgress: setExportProgress,
-    });
-  }, [
-    aspectRatio,
-    audioSourceMode,
-    background,
-    exportDurationSec,
-    exportStartSec,
-    lines,
-    pausePlayback,
-    selectedTrack,
-    syncTrimSec,
-    typography,
-    uploadedAudioUrl,
-  ]);
+    ],
+  );
 
   const handleExportMp4 = useCallback(async () => {
-    // When full YouTube song audio is active, capture live synced tab audio directly into the exported video!
-    if (audioSourceMode === "youtube_full" && ytPlayerRef.current && ytReadyRef.current) {
+    // On desktop Chrome/Edge with YouTube full-song audio, record live synced tab audio.
+    // On mobile browsers (where getDisplayMedia isn't supported), automatically export native MP4 + preview/local audio!
+    if (
+      audioSourceMode === "youtube_full" &&
+      supportsTabAudioCapture &&
+      ytPlayerRef.current &&
+      ytReadyRef.current
+    ) {
       pausePlayback();
       const baseName = selectedTrack
         ? `symphonia-${selectedTrack.artist}-${selectedTrack.title}`
@@ -1043,7 +1068,7 @@ export function SymphoniaStudio() {
       return;
     }
 
-    await handleExportFast();
+    await handleExportFast(false);
   }, [
     aspectRatio,
     audioSourceMode,
@@ -1054,6 +1079,7 @@ export function SymphoniaStudio() {
     lines,
     pausePlayback,
     selectedTrack,
+    supportsTabAudioCapture,
     syncTrimSec,
     typography,
   ]);
@@ -1293,9 +1319,12 @@ export function SymphoniaStudio() {
               autoContrastEnabled={typography.autoContrast}
               audioSourceMode={audioSourceMode}
               hasUploadedVideo={Boolean(background.videoUrl)}
+              supportsTabAudioCapture={supportsTabAudioCapture}
               exportProgress={exportProgress}
               onExportMp4={handleExportMp4}
-              onExportFastSilent={handleExportFast}
+              onExportFastSilent={() => {
+                void handleExportFast(true);
+              }}
             />
           </div>
         </div>

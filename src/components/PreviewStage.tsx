@@ -47,6 +47,7 @@ interface PreviewStageProps {
   autoContrastEnabled: boolean;
   audioSourceMode: AudioSourceMode;
   hasUploadedVideo: boolean;
+  supportsTabAudioCapture: boolean;
   exportProgress: ExportProgress;
   onExportMp4: () => void;
   onExportFastSilent: () => void;
@@ -80,6 +81,7 @@ export function PreviewStage({
   autoContrastEnabled,
   audioSourceMode,
   hasUploadedVideo,
+  supportsTabAudioCapture,
   exportProgress,
   onExportMp4,
   onExportFastSilent,
@@ -312,7 +314,7 @@ export function PreviewStage({
                   type="button"
                   aria-label="Tarik sudut untuk mengubah ukuran kotak lirik 1:1"
                   onPointerDown={handleCornerPointerDown}
-                  className={`pointer-events-auto absolute h-4 w-4 rounded-full border-2 border-[#141413] bg-white shadow-sm ${handle.pos}`}
+                  className={`pointer-events-auto touch-none absolute h-5 w-5 rounded-full border-2 border-[#141413] bg-white shadow-sm ${handle.pos}`}
                 />
               ))}
             </div>
@@ -499,7 +501,11 @@ export function PreviewStage({
 
           {audioSourceMode === "youtube_full" ? (
             <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
-              <span>Aktifkan &quot;Share tab audio&quot; saat popup muncul.</span>
+              <span>
+                {supportsTabAudioCapture
+                  ? 'Aktifkan "Share tab audio" saat popup muncul.'
+                  : "Mode mobile: pakai audio preview lagu (atau unggah MP3)."}
+              </span>
               <button
                 type="button"
                 disabled={isExporting}

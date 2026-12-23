@@ -19,6 +19,7 @@ export interface ExportMp4Options {
   exportDurationSec: number;
   syncTrimSec: number;
   audioSourceMode: AudioSourceMode;
+  previewAudioUrl: string | null;
   uploadedAudioUrl: string | null;
   videoElement: HTMLVideoElement | null;
   imageElement: HTMLImageElement | null;
@@ -155,6 +156,7 @@ async function exportWithWebCodecs(
     exportDurationSec,
     syncTrimSec,
     audioSourceMode,
+    previewAudioUrl,
     uploadedAudioUrl,
     videoElement,
     imageElement,
@@ -188,6 +190,9 @@ async function exportWithWebCodecs(
       background.videoTrimStart,
       duration,
     );
+  } else if (audioSourceMode === "youtube_full" && previewAudioUrl) {
+    // Mobile & fast-export path: embed official 30s catalog audio preview directly into MP4
+    audioBuffer = await fetchAndDecodeAudioBuffer(previewAudioUrl, 0, duration);
   }
 
   let canEncodeAudio = false;
@@ -625,6 +630,9 @@ async function exportWithMediaRecorderFallback(
     exportStartSec,
     exportDurationSec,
     syncTrimSec,
+    audioSourceMode,
+    previewAudioUrl,
+    uploadedAudioUrl,
     videoElement,
     imageElement,
     onProgress,
@@ -647,12 +655,56 @@ async function exportWithMediaRecorderFallback(
   const samplerCanvas = document.createElement("canvas");
   const contrastTracker = new DynamicContrastTracker();
 
-  const stream = canvas.captureStream(30);
-  const mimeCandidates = ["video/mp4;codecs=avc1", "video/webm;codecs=vp9", "video/webm"];
+  // Decode audio & route via WebAudio MediaStreamAudioDestinationNode so fallback ALSO carries real audio on mobile!
+  let audioBuffer: AudioBuffer | null = null;
+  if (audioSourceMode === "upload_audio" && uploadedAudioUrl) {
+    audioBuffer = await fetchAndDecodeAudioBuffer(uploadedAudioUrl, exportStartSec, duration);
+  } else if (audioSourceMode === "video_audio" && background.videoUrl) {
+    audioBuffer = await fetchAndDecodeAudioBuffer(
+      background.videoUrl,
+      background.videoTrimStart,
+      duration,
+    );
+  } else if (audioSourceMode === "youtube_full" && previewAudioUrl) {
+    audioBuffer = await fetchAndDecodeAudioBuffer(previewAudioUrl, 0, duration);
+  }
+
+  const canvasStream = canvas.captureStream(30);
+  const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
+  let fallbackAudioCtx: AudioContext | null = null;
+  let audioSourceNode: AudioBufferSourceNode | null = null;
+
+  if (audioBuffer) {
+    try {
+      fallbackAudioCtx = new AudioContext();
+      const dest = fallbackAudioCtx.createMediaStreamDestination();
+      audioSourceNode = fallbackAudioCtx.createBufferSource();
+      audioSourceNode.buffer = audioBuffer;
+      audioSourceNode.connect(dest);
+      tracks.push(...dest.stream.getAudioTracks());
+    } catch {
+      fallbackAudioCtx = null;
+      audioSourceNode = null;
+    }
+  }
+
+  const combinedStream = new MediaStream(tracks);
+  const mimeCandidates = [
+    "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+    "video/mp4;codecs=avc1,mp4a.40.2",
+    "video/mp4",
+    "video/webm;codecs=vp9,opus",
+    "video/webm;codecs=vp8,opus",
+    "video/webm",
+  ];
   const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? "video/webm";
   const ext = mimeType.includes("mp4") ? "mp4" : "webm";
 
-  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4_000_000 });
+  const recorder = new MediaRecorder(combinedStream, {
+    mimeType,
+    videoBitsPerSecond: 4_000_000,
+    audioBitsPerSecond: 128_000,
+  });
   const chunks: BlobPart[] = [];
   recorder.ondataavailable = (e) => {
     if (e.data.size > 0) chunks.push(e.data);
@@ -662,7 +714,8 @@ async function exportWithMediaRecorderFallback(
     recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
   });
 
-  recorder.start();
+  recorder.start(250);
+  audioSourceNode?.start(0);
   const startWall = performance.now();
 
   await new Promise<void>((resolve) => {
@@ -698,8 +751,15 @@ async function exportWithMediaRecorderFallback(
     requestAnimationFrame(tick);
   });
 
+  try {
+    audioSourceNode?.stop();
+    await fallbackAudioCtx?.close();
+  } catch {
+    // Ignore cleanup errors
+  }
+
   const blob = await stopped;
-  return { blob, ext, includedAudio: false };
+  return { blob, ext, includedAudio: Boolean(audioSourceNode) };
 }
 
 export async function exportSymphoniaVideo(options: ExportMp4Options): Promise<void> {
