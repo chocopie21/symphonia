@@ -12,9 +12,11 @@ import {
   RefreshCw,
   Scissors,
   Search,
+  Sparkles,
   Volume2,
   VolumeX,
 } from "lucide-react";
+import type { ClipRecommendation } from "@/lib/highlights";
 import type {
   AudioSourceMode,
   LyricLine,
@@ -52,6 +54,8 @@ interface LyricsTabProps {
   onResetSyncTrim: () => void;
   onJumpToLyricLine: (line: LyricLine) => void;
   onSetLineAsExportStart: (line: LyricLine) => void;
+  recommendations: ClipRecommendation[];
+  onApplyRecommendation: (rec: ClipRecommendation) => void;
   audioSourceMode: AudioSourceMode;
   onAudioSourceModeChange: (mode: AudioSourceMode) => void;
   hasYouTubeFull: boolean;
@@ -91,6 +95,8 @@ export function LyricsTab({
   onResetSyncTrim,
   onJumpToLyricLine,
   onSetLineAsExportStart,
+  recommendations,
+  onApplyRecommendation,
   audioSourceMode,
   onAudioSourceModeChange,
   hasYouTubeFull,
@@ -363,6 +369,31 @@ export function LyricsTab({
             {formatClock(exportStartSec)} – {formatClock(exportEndSec)}
           </span>
         </div>
+
+        {recommendations.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Rekomendasi reff dan beat">
+            {recommendations.map((rec) => {
+              const active = Math.abs(exportStartSec - rec.startSec) < 1.2;
+              return (
+                <button
+                  key={rec.id}
+                  type="button"
+                  title={`${rec.label} (${formatClock(rec.startSec)}, ${rec.durationSec}d) — "${rec.previewText}"`}
+                  onClick={() => onApplyRecommendation(rec)}
+                  className={`inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors ${
+                    active
+                      ? "border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-panel)]"
+                      : "border-[var(--border-subtle)] bg-[var(--surface-canvas)] text-[var(--ink-primary)] hover:border-[var(--ink-primary)]"
+                  }`}
+                >
+                  <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>{rec.label}</span>
+                  <span className="tabular-nums opacity-75">{formatClock(rec.startSec)}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">

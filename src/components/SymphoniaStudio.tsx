@@ -16,6 +16,7 @@ import type {
 } from "@/types/symphonia";
 import type { YouTubeMatchCandidate } from "@/app/api/youtube-match/route";
 import { DEFAULT_DEMO_LYRICS, GRADIENT_PRESETS } from "@/lib/presets";
+import { recommendClipHighlights, type ClipRecommendation } from "@/lib/highlights";
 import { DynamicContrastTracker } from "@/lib/contrast";
 import { getCanvasDimensions, renderSymphoniaFrame } from "@/lib/canvas-renderer";
 import { exportSymphoniaVideo, exportSymphoniaWithTabAudio } from "@/lib/exporter";
@@ -138,6 +139,11 @@ export function SymphoniaStudio() {
   const lastContrastWallRef = useRef<number>(0);
 
   const activeYtCandidate = ytCandidates[ytCandidateIdx] ?? null;
+
+  const clipRecommendations = useMemo(
+    () => recommendClipHighlights(lines, selectedTrack?.title),
+    [lines, selectedTrack?.title],
+  );
 
   // Compute full song timeline duration (never capped to 30s — full song!)
   const fullDurationSec = useMemo(() => {
@@ -616,6 +622,22 @@ export function SymphoniaStudio() {
     setExportStartSec(Number(Math.max(0, line.startSec).toFixed(1)));
   }, []);
 
+  const handleApplyRecommendation = useCallback(
+    (rec: ClipRecommendation) => {
+      setExportStartSec(rec.startSec);
+      setExportDurationSec(rec.durationSec);
+      const targetSongTime = Math.max(
+        0,
+        Number((rec.startSec - renderInputsRef.current.syncTrimSec).toFixed(2)),
+      );
+      playheadRef.current = targetSongTime;
+      setCurrentTimeSec(targetSongTime);
+      syncMediaToSongTime(targetSongTime, isPlayingRef.current);
+      drawFrameAt(targetSongTime, true);
+    },
+    [drawFrameAt, syncMediaToSongTime],
+  );
+
   const handleSetExportStartHere = useCallback(() => {
     setExportStartSec(Number(Math.max(0, playheadRef.current).toFixed(1)));
   }, []);
@@ -714,8 +736,13 @@ export function SymphoniaStudio() {
       const fetchedLines = lyricsRes.value.lines;
       setLines(fetchedLines);
       setLyricsSynced(lyricsRes.value.synced);
-      // Set default export window starting at first lyric line (so user doesn't export 10s of blank intro)
-      setExportStartSec(Number(fetchedLines[0].startSec.toFixed(1)));
+      const recs = recommendClipHighlights(fetchedLines, track.title);
+      if (recs.length > 0) {
+        setExportStartSec(recs[0].startSec);
+        setExportDurationSec(recs[0].durationSec);
+      } else {
+        setExportStartSec(Number(fetchedLines[0].startSec.toFixed(1)));
+      }
       playheadRef.current = 0;
       setCurrentTimeSec(0);
     } else {
@@ -1189,6 +1216,8 @@ export function SymphoniaStudio() {
                   }}
                   onJumpToLyricLine={handleJumpToLyricLine}
                   onSetLineAsExportStart={handleSetLineAsExportStart}
+                  recommendations={clipRecommendations}
+                  onApplyRecommendation={handleApplyRecommendation}
                   audioSourceMode={audioSourceMode}
                   onAudioSourceModeChange={(mode) => {
                     pausePlayback();
