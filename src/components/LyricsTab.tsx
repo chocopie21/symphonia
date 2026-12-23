@@ -12,7 +12,6 @@ import {
   RefreshCw,
   Scissors,
   Search,
-  Sparkles,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -79,7 +78,6 @@ export function LyricsTab({
   youtubeTitle,
   youtubeCandidateCount,
   onCycleYouTubeCandidate,
-  lyricsSynced,
   lyricsNotice,
   lines,
   onLinesChange,
@@ -112,9 +110,7 @@ export function LyricsTab({
   };
 
   const handleOpenEditor = () => {
-    if (!editorOpen) {
-      setDraftText(serializeLinesToLrc(lines));
-    }
+    if (!editorOpen) setDraftText(serializeLinesToLrc(lines));
     setEditorOpen((prev) => !prev);
   };
 
@@ -129,9 +125,7 @@ export function LyricsTab({
 
   const handleAudioInput = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      onUploadAudioFile(file);
-    }
+    if (file) onUploadAudioFile(file);
     e.target.value = "";
   };
 
@@ -139,21 +133,21 @@ export function LyricsTab({
   const activeTrackTime = currentPlayTimeSec + syncTrimSec;
 
   return (
-    <div className="space-y-6">
-      {/* 1. Song Search / Link Input */}
-      <section aria-labelledby="song-search-heading" className="space-y-2.5">
+    <div className="space-y-5">
+      {/* 1. Song Search / Link */}
+      <section aria-labelledby="song-search-heading" className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <label
             id="song-search-heading"
             htmlFor="song-query-input"
-            className="text-sm font-semibold text-[var(--ink-primary)]"
+            className="text-xs font-semibold text-[var(--ink-secondary)]"
           >
-            Lagu dari Spotify, YouTube Music, atau pencarian
+            Lagu
           </label>
           {detectedPlatform && detectedPlatform !== "search" ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-signal-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent-signal)]">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-signal-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-signal)]">
               <Link2 className="h-3 w-3" aria-hidden="true" />
-              {detectedPlatform === "spotify" ? "Spotify" : "YouTube Music"}
+              {detectedPlatform === "spotify" ? "Spotify" : "YT Music"}
             </span>
           ) : null}
         </div>
@@ -161,7 +155,7 @@ export function LyricsTab({
         <form onSubmit={handleSubmit} className="flex gap-2">
           <div className="relative flex-1 min-w-0">
             <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]"
               aria-hidden="true"
             />
             <input
@@ -169,14 +163,14 @@ export function LyricsTab({
               type="text"
               value={query}
               onChange={(e) => onQueryChange(e.target.value)}
-              placeholder="Link Spotify / YT Music atau judul lagu..."
-              className="h-11 w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] pl-10 pr-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] transition-colors hover:border-[var(--border-strong)] focus:border-[var(--ink-primary)]"
+              placeholder="Link Spotify, YT Music, atau judul..."
+              className="h-10 w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] pl-9 pr-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] transition-colors hover:border-[var(--border-strong)] focus:border-[var(--ink-primary)]"
             />
           </div>
           <button
             type="submit"
             disabled={isSearching || !query.trim()}
-            className="inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[var(--radius-sm)] bg-[var(--ink-primary)] px-4 text-sm font-medium text-[var(--surface-panel)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] bg-[var(--ink-primary)] px-4 text-xs font-semibold text-[var(--surface-panel)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
           >
             {isSearching ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -190,17 +184,12 @@ export function LyricsTab({
           <p role="alert" className="text-xs text-[var(--danger)]">
             {searchError}
           </p>
-        ) : (
-          <p className="text-xs text-[var(--ink-muted)]">
-            Lagu diputar penuh dari 00:00 agar langsung sinkron dengan lirik; potongan export maksimal 30 detik.
-          </p>
-        )}
+        ) : null}
 
-        {/* Search candidates */}
         {candidates.length > 0 ? (
           <ul
-            aria-label="Hasil pencarian lagu"
-            className="max-h-52 space-y-1.5 overflow-y-auto rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-2"
+            aria-label="Hasil pencarian"
+            className="max-h-48 space-y-1 overflow-y-auto rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-1.5"
           >
             {candidates.map((track) => {
               const isSelected = selectedTrack?.id === track.id;
@@ -209,7 +198,7 @@ export function LyricsTab({
                   <button
                     type="button"
                     onClick={() => onSelectTrack(track)}
-                    className={`flex w-full min-h-[52px] cursor-pointer items-center gap-3 rounded-[var(--radius-sm)] px-2.5 py-2 text-left transition-colors ${
+                    className={`flex w-full min-h-[46px] cursor-pointer items-center gap-2.5 rounded-[var(--radius-sm)] px-2 py-1.5 text-left transition-colors ${
                       isSelected
                         ? "bg-[var(--surface-panel)] ring-1 ring-[var(--ink-primary)]"
                         : "hover:bg-[var(--surface-panel)]"
@@ -219,27 +208,27 @@ export function LyricsTab({
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={track.artworkUrl}
-                        alt={`Sampul ${track.title}`}
-                        className="h-10 w-10 shrink-0 rounded-md object-cover bg-[var(--surface-muted)]"
+                        alt={track.title}
+                        className="h-9 w-9 shrink-0 rounded object-cover bg-[var(--surface-muted)]"
                         loading="lazy"
                       />
                     ) : (
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[var(--surface-muted)] text-[var(--ink-muted)]">
-                        <Disc3 className="h-5 w-5" aria-hidden="true" />
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-[var(--surface-muted)] text-[var(--ink-muted)]">
+                        <Disc3 className="h-4 w-4" aria-hidden="true" />
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-[var(--ink-primary)]">
+                      <p className="truncate text-xs font-medium text-[var(--ink-primary)]">
                         {track.title}
                       </p>
-                      <p className="truncate text-xs text-[var(--ink-secondary)]">
+                      <p className="truncate text-[11px] text-[var(--ink-muted)]">
                         {track.artist}
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2 text-xs text-[var(--ink-muted)]">
+                    <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
                       <span className="tabular-nums">{formatClock(track.durationSec)}</span>
                       {isSelected ? (
-                        <Check className="h-4 w-4 text-[var(--accent-signal)]" aria-hidden="true" />
+                        <Check className="h-3.5 w-3.5 text-[var(--accent-signal)]" aria-hidden="true" />
                       ) : null}
                     </div>
                   </button>
@@ -250,44 +239,41 @@ export function LyricsTab({
         ) : null}
       </section>
 
-      {/* 2. Audio Source */}
-      <section aria-labelledby="audio-source-heading" className="space-y-3 border-t border-[var(--border-subtle)] pt-5">
+      {/* 2. Audio Source (Compact 1-row 4-way selector) */}
+      <section aria-labelledby="audio-source-heading" className="space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
         <div className="flex items-center justify-between">
-          <h2 id="audio-source-heading" className="text-sm font-semibold text-[var(--ink-primary)]">
-            Sumber audio lagu penuh
+          <h2 id="audio-source-heading" className="text-xs font-semibold text-[var(--ink-secondary)]">
+            Audio
           </h2>
           {isLoadingYouTube ? (
-            <span className="inline-flex items-center gap-1 text-xs text-[var(--ink-muted)]">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              Mencocokkan audio penuh...
-            </span>
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--ink-muted)]" aria-hidden="true" />
           ) : null}
         </div>
 
-        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Pilih sumber audio">
+        <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Sumber audio">
           {(
             [
               {
                 id: "youtube_full" as const,
-                label: "Lagu full (YouTube)",
+                label: "YouTube",
                 icon: PlayCircle,
                 disabled: !hasYouTubeFull && !isLoadingYouTube,
               },
               {
                 id: "upload_audio" as const,
-                label: "Upload MP3 sendiri",
+                label: "MP3",
                 icon: FileAudio,
                 disabled: false,
               },
               {
                 id: "video_audio" as const,
-                label: "Audio video upload",
+                label: "Video",
                 icon: Volume2,
                 disabled: !hasVideoAudio,
               },
               {
                 id: "mute" as const,
-                label: "Tanpa audio",
+                label: "Bisu",
                 icon: VolumeX,
                 disabled: false,
               },
@@ -303,95 +289,86 @@ export function LyricsTab({
                 aria-checked={active}
                 disabled={item.disabled}
                 onClick={() => onAudioSourceModeChange(item.id)}
-                className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] border px-3 py-2 text-left text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                className={`flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] border px-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                   active
                     ? "border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-panel)]"
                     : "border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)] hover:border-[var(--border-strong)]"
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">{item.label}</span>
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{item.label}</span>
               </button>
             );
           })}
         </div>
 
         {audioSourceMode === "youtube_full" && youtubeTitle ? (
-          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2 text-xs">
-            <span className="truncate text-[var(--ink-secondary)]">
-              Audio: <strong className="font-medium text-[var(--ink-primary)]">{youtubeTitle}</strong>
-            </span>
+          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] bg-[var(--surface-canvas)] px-2.5 py-1.5 text-[11px]">
+            <span className="truncate text-[var(--ink-secondary)]">{youtubeTitle}</span>
             {youtubeCandidateCount > 1 ? (
               <button
                 type="button"
                 onClick={onCycleYouTubeCandidate}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1 font-medium text-[var(--ink-primary)] underline-offset-2 hover:underline"
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 font-medium text-[var(--ink-primary)] hover:underline"
               >
                 <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                Versi lain
+                Ganti
               </button>
             ) : null}
           </div>
         ) : null}
 
         {audioSourceMode === "upload_audio" ? (
-          <div className="space-y-2.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="audio-file-upload"
-                className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--surface-panel)] px-3 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-muted)]"
-              >
-                <FileAudio className="h-4 w-4" aria-hidden="true" />
-                <span>{uploadedAudioName ? "Ganti file audio" : "Pilih MP3 / M4A / WAV"}</span>
-              </label>
-              <input
-                id="audio-file-upload"
-                type="file"
-                accept="audio/*"
-                onChange={handleAudioInput}
-                className="sr-only"
-              />
-              {uploadedAudioName ? (
+          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-2.5">
+            <label
+              htmlFor="audio-file-upload"
+              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--surface-panel)] px-3 text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-muted)]"
+            >
+              <FileAudio className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{uploadedAudioName ? "Ganti MP3" : "Pilih MP3 / M4A"}</span>
+            </label>
+            <input
+              id="audio-file-upload"
+              type="file"
+              accept="audio/*"
+              onChange={handleAudioInput}
+              className="sr-only"
+            />
+            {uploadedAudioName ? (
+              <div className="flex min-w-0 items-center gap-2 text-xs">
+                <span className="truncate text-[var(--ink-secondary)]">
+                  {uploadedAudioName} ({formatClock(uploadedAudioDuration)})
+                </span>
                 <button
                   type="button"
                   onClick={onClearUploadedAudio}
-                  className="cursor-pointer text-xs font-medium text-[var(--ink-secondary)] underline-offset-2 hover:underline"
+                  className="shrink-0 cursor-pointer text-[var(--danger)] hover:underline"
                 >
                   Hapus
                 </button>
-              ) : null}
-            </div>
-
-            {uploadedAudioName ? (
-              <p className="truncate text-xs font-medium text-[var(--ink-primary)]">
-                {uploadedAudioName} ({formatClock(uploadedAudioDuration)}) — otomatis masuk ke MP4 saat export.
-              </p>
-            ) : (
-              <p className="text-xs text-[var(--ink-muted)]">
-                Unggah lagu MP3 penuhmu sendiri agar potongan 30 detik ikut membawa audio di dalam file MP4.
-              </p>
-            )}
+              </div>
+            ) : null}
           </div>
         ) : null}
       </section>
 
-      {/* 3. Export Clip Window (Max 30 Seconds) & Fine-Tune Sync */}
-      <section aria-labelledby="export-window-heading" className="space-y-4 border-t border-[var(--border-subtle)] pt-5">
+      {/* 3. Export Clip Window (Max 30s) & Sync Trim */}
+      <section aria-labelledby="export-window-heading" className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
         <div className="flex items-center justify-between gap-2">
-          <h2 id="export-window-heading" className="flex items-center gap-1.5 text-sm font-semibold text-[var(--ink-primary)]">
-            <Scissors className="h-4 w-4 text-[var(--accent-signal)]" aria-hidden="true" />
-            <span>Potongan export (maks. 30 detik)</span>
+          <h2 id="export-window-heading" className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-secondary)]">
+            <Scissors className="h-3.5 w-3.5 text-[var(--accent-signal)]" aria-hidden="true" />
+            <span>Klip (maks. 30d)</span>
           </h2>
-          <span className="tabular-nums text-xs font-medium text-[var(--accent-signal)]">
+          <span className="tabular-nums text-xs font-medium text-[var(--ink-primary)]">
             {formatClock(exportStartSec)} – {formatClock(exportEndSec)}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-xs">
-              <label htmlFor="export-start-slider" className="font-medium text-[var(--ink-secondary)]">
-                Mulai export di
+            <div className="flex justify-between text-[11px]">
+              <label htmlFor="export-start-slider" className="text-[var(--ink-muted)]">
+                Mulai
               </label>
               <span className="tabular-nums font-semibold text-[var(--ink-primary)]">
                 {formatClock(exportStartSec, true)}
@@ -410,12 +387,12 @@ export function LyricsTab({
           </div>
 
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-xs">
-              <label htmlFor="export-duration-slider" className="font-medium text-[var(--ink-secondary)]">
-                Durasi export
+            <div className="flex justify-between text-[11px]">
+              <label htmlFor="export-duration-slider" className="text-[var(--ink-muted)]">
+                Durasi
               </label>
               <span className="tabular-nums font-semibold text-[var(--ink-primary)]">
-                {exportDurationSec} detik
+                {exportDurationSec}d
               </span>
             </div>
             <input
@@ -431,10 +408,9 @@ export function LyricsTab({
           </div>
         </div>
 
-        {/* Fine-tune sync trim (for slight YouTube intro differences) */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2">
-          <span className="text-xs font-medium text-[var(--ink-secondary)]">
-            Koreksi sinkron ({syncTrimSec >= 0 ? `+${syncTrimSec.toFixed(1)}d` : `${syncTrimSec.toFixed(1)}d`})
+        <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] bg-[var(--surface-canvas)] px-2.5 py-1.5">
+          <span className="text-[11px] font-medium text-[var(--ink-secondary)]">
+            Sinkron ({syncTrimSec >= 0 ? `+${syncTrimSec.toFixed(1)}d` : `${syncTrimSec.toFixed(1)}d`})
           </span>
           <div className="flex items-center gap-1">
             {[
@@ -447,7 +423,7 @@ export function LyricsTab({
                 key={btn.label}
                 type="button"
                 onClick={() => onNudgeSyncTrim(btn.delta)}
-                className="min-h-[30px] min-w-[40px] cursor-pointer rounded-[6px] border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-2 text-[11px] font-semibold tabular-nums text-[var(--ink-primary)] transition-colors hover:border-[var(--ink-primary)]"
+                className="min-h-[28px] min-w-[38px] cursor-pointer rounded border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-1.5 text-[11px] font-medium tabular-nums text-[var(--ink-primary)] hover:border-[var(--ink-primary)]"
               >
                 {btn.label}
               </button>
@@ -456,7 +432,7 @@ export function LyricsTab({
               <button
                 type="button"
                 onClick={onResetSyncTrim}
-                className="min-h-[30px] cursor-pointer rounded-[6px] px-2 text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                className="min-h-[28px] cursor-pointer px-1.5 text-[11px] text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
               >
                 Reset
               </button>
@@ -465,80 +441,68 @@ export function LyricsTab({
         </div>
       </section>
 
-      {/* 4. Full Synced Lyrics List + Manual Editor */}
-      <section aria-labelledby="lyrics-list-heading" className="space-y-3 border-t border-[var(--border-subtle)] pt-5">
+      {/* 4. Synced Lyrics List */}
+      <section aria-labelledby="lyrics-list-heading" className="space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
         <div className="flex items-center justify-between gap-2">
-          <h2 id="lyrics-list-heading" className="text-sm font-semibold text-[var(--ink-primary)]">
-            Daftar lirik penuh
+          <h2 id="lyrics-list-heading" className="text-xs font-semibold text-[var(--ink-secondary)]">
+            Lirik
           </h2>
           <div className="flex items-center gap-2">
             {isLoadingLyrics ? (
-              <span className="inline-flex items-center gap-1 text-xs text-[var(--ink-muted)]">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                Memuat...
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-xs text-[var(--accent-signal)]">
-                <Sparkles className="h-3 w-3" aria-hidden="true" />
-                {lyricsSynced ? "Tersinkronisasi" : "Estimasi waktu"}
-              </span>
-            )}
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--ink-muted)]" aria-hidden="true" />
+            ) : null}
             <button
               type="button"
               onClick={handleOpenEditor}
-              className="inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-2.5 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)]"
+              className="inline-flex min-h-[30px] cursor-pointer items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-2.5 text-xs font-medium text-[var(--ink-primary)] hover:border-[var(--border-strong)]"
             >
-              <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
+              <PenLine className="h-3 w-3" aria-hidden="true" />
               <span>{editorOpen ? "Tutup" : "Edit"}</span>
             </button>
           </div>
         </div>
 
         {editorOpen ? (
-          <div className="space-y-2.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-3">
-            <label htmlFor="manual-lyrics-textarea" className="block text-xs font-medium text-[var(--ink-secondary)]">
-              Edit lirik (format <code>[00:12.50] baris</code> atau teks biasa per baris)
+          <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-2.5">
+            <label htmlFor="manual-lyrics-textarea" className="sr-only">
+              Editor teks lirik
             </label>
             <textarea
               id="manual-lyrics-textarea"
               rows={6}
               value={draftText}
               onChange={(e) => setDraftText(e.target.value)}
-              className="w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-2.5 font-mono text-xs leading-relaxed text-[var(--ink-primary)] focus:border-[var(--ink-primary)]"
+              className="w-full rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-2 font-mono text-xs leading-relaxed text-[var(--ink-primary)] focus:border-[var(--ink-primary)]"
             />
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-1.5">
               <button
                 type="button"
                 onClick={() => setEditorOpen(false)}
-                className="min-h-[36px] cursor-pointer rounded-[var(--radius-sm)] px-3 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)]"
+                className="min-h-[34px] cursor-pointer rounded-[var(--radius-sm)] px-3 text-xs text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)]"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={handleApplyManualLyrics}
-                className="min-h-[36px] cursor-pointer rounded-[var(--radius-sm)] bg-[var(--ink-primary)] px-3.5 text-xs font-medium text-[var(--surface-panel)] transition-opacity hover:opacity-90"
+                className="min-h-[34px] cursor-pointer rounded-[var(--radius-sm)] bg-[var(--ink-primary)] px-3 text-xs font-medium text-[var(--surface-panel)]"
               >
-                Terapkan lirik
+                Simpan
               </button>
             </div>
           </div>
         ) : null}
 
         {lyricsNotice ? (
-          <p className="rounded-[var(--radius-sm)] bg-[var(--accent-signal-soft)] px-3 py-2 text-xs text-[var(--accent-signal)]">
+          <p className="rounded-[var(--radius-sm)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs text-[var(--ink-secondary)]">
             {lyricsNotice}
           </p>
         ) : null}
 
-        <p className="text-xs text-[var(--ink-muted)]">
-          Klik baris untuk lompat ke detik itu. Klik tombol kanan untuk jadikan awal potongan 30 detik.
-        </p>
-
         <div
-          className="max-h-60 space-y-1 overflow-y-auto rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-2"
+          className="max-h-60 space-y-1 overflow-y-auto rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-1.5"
           role="list"
-          aria-label="Daftar baris lirik lagu penuh"
+          aria-label="Baris lirik"
         >
           {lines.map((line) => {
             const isCurrentlySinging =
@@ -548,20 +512,20 @@ export function LyricsTab({
               <div
                 key={line.id}
                 role="listitem"
-                className={`flex min-h-[38px] items-center justify-between gap-1.5 rounded-[var(--radius-sm)] px-2 py-1 text-xs transition-colors ${
+                className={`flex min-h-[36px] items-center justify-between gap-1.5 rounded-[var(--radius-sm)] px-2 py-0.5 text-xs transition-colors ${
                   isCurrentlySinging
                     ? "bg-[var(--ink-primary)] text-[var(--surface-panel)]"
                     : inExportWindow
-                      ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] ring-1 ring-[var(--accent-signal)]/40"
+                      ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] ring-1 ring-[var(--accent-signal)]/35"
                       : "text-[var(--ink-muted)] hover:bg-[var(--surface-panel)] hover:text-[var(--ink-primary)]"
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => onJumpToLyricLine(line)}
-                  className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-2.5 py-1 text-left"
+                  className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-2 py-1 text-left"
                 >
-                  <span className="shrink-0 tabular-nums opacity-75">
+                  <span className="shrink-0 tabular-nums opacity-70">
                     {formatClock(line.startSec)}
                   </span>
                   <span className="truncate font-medium">{line.text}</span>
@@ -569,14 +533,15 @@ export function LyricsTab({
                 <button
                   type="button"
                   onClick={() => onSetLineAsExportStart(line)}
-                  title="Jadikan awal potongan export 30 detik"
-                  className={`shrink-0 cursor-pointer rounded px-2 py-1 text-[10px] font-semibold transition-colors ${
+                  aria-label={`Mulai klip dari ${line.text}`}
+                  title="Mulai klip dari sini"
+                  className={`shrink-0 cursor-pointer rounded px-1.5 py-1 text-[10px] font-medium transition-colors ${
                     isCurrentlySinging
                       ? "bg-white/15 text-white hover:bg-white/25"
                       : "bg-[var(--surface-muted)] text-[var(--ink-secondary)] hover:bg-[var(--ink-primary)] hover:text-[var(--surface-panel)]"
                   }`}
                 >
-                  Awal 30d
+                  Awal
                 </button>
               </div>
             );

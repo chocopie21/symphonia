@@ -194,9 +194,9 @@ export function PreviewStage({
           <span>
             {autoContrastEnabled
               ? detectedIsLightBg
-                ? "Kontras otomatis: teks gelap"
-                : "Kontras otomatis: teks terang"
-              : "Warna teks manual"}
+                ? "Teks gelap"
+                : "Teks terang"
+              : "Manual"}
           </span>
         </div>
 
@@ -248,7 +248,7 @@ export function PreviewStage({
             }`}
           >
             <Grid2x2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Atur kotak 1:1</span>
+            <span className="hidden sm:inline">Kotak 1:1</span>
           </button>
         </div>
       </div>
@@ -320,20 +320,17 @@ export function PreviewStage({
         </div>
 
         <p className="text-[11px] text-[var(--ink-muted)]">
-          Seret & lepas video atau foto langsung ke sini untuk mengganti latar
+          Drop foto / video di sini
         </p>
 
         {/* Full-stage Drag & Drop Overlay */}
         {isDragOverStage ? (
           <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 rounded-[var(--radius-lg)] bg-[var(--surface-panel)]/90 backdrop-blur-[2px]">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--ink-primary)] text-[var(--surface-panel)]">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--ink-primary)] text-[var(--surface-panel)]">
               <Upload className="h-5 w-5" aria-hidden="true" />
             </div>
             <p className="text-sm font-semibold text-[var(--ink-primary)]">
-              Lepaskan video atau foto di sini
-            </p>
-            <p className="text-xs text-[var(--ink-secondary)]">
-              Otomatis dipasang jadi latar overlay lirik kotak 1:1
+              Lepaskan foto atau video
             </p>
           </div>
         ) : null}
@@ -393,7 +390,7 @@ export function PreviewStage({
             </div>
             <div className="flex justify-between text-[11px] tabular-nums text-[var(--ink-muted)]">
               <span>{formatClock(currentTimeSec, true)}</span>
-              <span>Lagu penuh: {formatClock(safeFullDur)}</span>
+              <span>{formatClock(safeFullDur)}</span>
             </div>
           </div>
 
@@ -413,14 +410,10 @@ export function PreviewStage({
 
         {/* 30-Second Export Slice Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2 text-xs">
-          <div className="flex items-center gap-2 text-[var(--ink-primary)]">
+          <div className="flex items-center gap-1.5 text-[var(--ink-primary)]">
             <Scissors className="h-3.5 w-3.5 text-[var(--accent-signal)]" aria-hidden="true" />
-            <span className="font-medium">
-              Potongan export:{" "}
-              <span className="tabular-nums font-semibold">
-                {formatClock(exportStartSec)} – {formatClock(exportEndSec)}
-              </span>{" "}
-              ({exportDurationSec}d)
+            <span className="tabular-nums font-medium">
+              {formatClock(exportStartSec)} – {formatClock(exportEndSec)} ({exportDurationSec}d)
             </span>
           </div>
 
@@ -430,7 +423,7 @@ export function PreviewStage({
               onClick={onSetExportStartHere}
               className="min-h-[30px] cursor-pointer rounded-[6px] border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-2.5 text-[11px] font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--ink-primary)]"
             >
-              Mulai dari sini
+              Mulai sini
             </button>
             <button
               type="button"
@@ -443,7 +436,7 @@ export function PreviewStage({
               }`}
             >
               <Repeat className="h-3 w-3" aria-hidden="true" />
-              <span>Loop klip</span>
+              <span>Loop</span>
             </button>
           </div>
         </div>
@@ -493,29 +486,27 @@ export function PreviewStage({
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>
                   {audioSourceMode === "youtube_full"
-                    ? `Unduh Video + Audio Lagu (${exportDurationSec}d)`
+                    ? `Unduh + Audio (${exportDurationSec}d)`
                     : audioSourceMode === "video_audio" && hasUploadedVideo
-                      ? `Unduh MP4 + Audio Video (${exportDurationSec}d)`
+                      ? `Unduh + Audio Video (${exportDurationSec}d)`
                       : audioSourceMode === "upload_audio"
-                        ? `Unduh MP4 + Audio MP3 (${exportDurationSec}d)`
-                        : `Unduh MP4 (${exportDurationSec} detik)`}
+                        ? `Unduh + MP3 (${exportDurationSec}d)`
+                        : `Unduh MP4 (${exportDurationSec}d)`}
                 </span>
               </>
             )}
           </button>
 
           {audioSourceMode === "youtube_full" ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
-              <span>
-                Klik izinkan &quot;Share tab audio&quot; di popup browser agar suara lagu langsung masuk ke video.
-              </span>
+            <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
+              <span>Aktifkan &quot;Share tab audio&quot; saat popup muncul.</span>
               <button
                 type="button"
                 disabled={isExporting}
                 onClick={onExportFastSilent}
                 className="shrink-0 cursor-pointer font-medium text-[var(--ink-secondary)] underline underline-offset-2 hover:text-[var(--ink-primary)] disabled:opacity-45"
               >
-                Export cepat tanpa audio
+                Tanpa audio
               </button>
             </div>
           ) : null}

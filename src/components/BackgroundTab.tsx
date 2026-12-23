@@ -115,70 +115,53 @@ export function BackgroundTab({
   };
 
   return (
-    <div className="space-y-6">
-      {/* 1. Background Mode Switcher */}
-      <section aria-labelledby="bg-mode-heading" className="space-y-3">
-        <h2 id="bg-mode-heading" className="text-sm font-semibold text-[var(--ink-primary)]">
-          Jenis latar belakang
-        </h2>
-        <div className="grid grid-cols-4 gap-1.5 rounded-[var(--radius-md)] bg-[var(--surface-muted)] p-1" role="tablist" aria-label="Mode latar belakang">
-          {(
-            [
-              { id: "solid" as const, label: "Warna", icon: Palette },
-              { id: "gradient" as const, label: "Gradien", icon: Sparkles },
-              { id: "image" as const, label: "Foto", icon: ImageIcon },
-              { id: "video" as const, label: "Video", icon: Film },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = background.mode === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setMode(tab.id)}
-                className={`flex min-h-[42px] cursor-pointer flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] text-xs font-medium transition-colors ${
-                  active
-                    ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
-                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+    <div className="space-y-5">
+      {/* 1. Background Mode */}
+      <div className="grid grid-cols-4 gap-1 rounded-[var(--radius-md)] bg-[var(--surface-muted)] p-1" role="tablist" aria-label="Mode latar">
+        {(
+          [
+            { id: "solid" as const, label: "Warna", icon: Palette },
+            { id: "gradient" as const, label: "Gradien", icon: Sparkles },
+            { id: "image" as const, label: "Foto", icon: ImageIcon },
+            { id: "video" as const, label: "Video", icon: Film },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = background.mode === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setMode(tab.id)}
+              className={`flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] text-xs font-medium transition-colors ${
+                active
+                  ? "bg-[var(--surface-panel)] text-[var(--ink-primary)] shadow-xs"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
 
-      {/* 2. Mode-Specific Controls */}
+      {/* 2. Solid Color */}
       {background.mode === "solid" ? (
-        <section aria-labelledby="solid-color-heading" className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 id="solid-color-heading" className="text-xs font-semibold text-[var(--ink-secondary)]">
-              Pilih warna latar
-            </h3>
-            <span className="font-mono text-xs text-[var(--ink-muted)]">
-              {background.solidColor.toUpperCase()}
-            </span>
-          </div>
-
+        <section aria-label="Warna latar" className="space-y-3.5">
           <div className="grid grid-cols-5 gap-2">
             {SOLID_PRESETS.map((preset) => {
-              const selected =
-                background.solidColor.toLowerCase() === preset.hex.toLowerCase();
+              const selected = background.solidColor.toLowerCase() === preset.hex.toLowerCase();
               return (
                 <button
                   key={preset.id}
                   type="button"
-                  aria-label={`Pilih warna ${preset.name}`}
+                  aria-label={preset.name}
                   title={preset.name}
-                  onClick={() =>
-                    onBackgroundChange({ ...background, solidColor: preset.hex })
-                  }
-                  className={`group flex h-11 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] border transition-transform hover:scale-[1.03] ${
+                  onClick={() => onBackgroundChange({ ...background, solidColor: preset.hex })}
+                  className={`h-10 cursor-pointer rounded-[var(--radius-sm)] border transition-transform hover:scale-[1.03] ${
                     selected
                       ? "border-[var(--ink-primary)] ring-2 ring-[var(--ink-primary)] ring-offset-2"
                       : "border-[var(--border-subtle)]"
@@ -189,69 +172,57 @@ export function BackgroundTab({
             })}
           </div>
 
-          <div className="flex items-center gap-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-3">
+          <div className="flex items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2">
             <label htmlFor="custom-solid-color" className="text-xs font-medium text-[var(--ink-secondary)]">
-              Warna bebas
+              Custom
             </label>
-            <input
-              id="custom-solid-color"
-              type="color"
-              value={background.solidColor}
-              onChange={(e) =>
-                onBackgroundChange({ ...background, solidColor: e.target.value })
-              }
-              className="h-9 w-12 cursor-pointer rounded border border-[var(--border-strong)] bg-transparent p-0.5"
-            />
-            <input
-              type="text"
-              aria-label="Kode hex warna latar"
-              value={background.solidColor}
-              onChange={(e) => {
-                const v = e.target.value;
-                if (/^#[0-9a-fA-F]{0,6}$/.test(v)) {
-                  onBackgroundChange({ ...background, solidColor: v });
-                }
-              }}
-              className="h-9 w-24 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-2.5 font-mono text-xs text-[var(--ink-primary)]"
-            />
+            <div className="flex items-center gap-2">
+              <input
+                id="custom-solid-color"
+                type="color"
+                value={background.solidColor}
+                onChange={(e) => onBackgroundChange({ ...background, solidColor: e.target.value })}
+                className="h-8 w-10 cursor-pointer rounded border border-[var(--border-strong)] bg-transparent p-0.5"
+              />
+              <input
+                type="text"
+                aria-label="Hex warna"
+                value={background.solidColor}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (/^#[0-9a-fA-F]{0,6}$/.test(v)) {
+                    onBackgroundChange({ ...background, solidColor: v });
+                  }
+                }}
+                className="h-8 w-20 rounded border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-2 font-mono text-xs text-[var(--ink-primary)]"
+              />
+            </div>
           </div>
 
           {aspectRatio !== "1:1" ? (
-            <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-3.5">
-              <label className="flex cursor-pointer items-start justify-between gap-3">
-                <div className="space-y-0.5">
-                  <span className="block text-xs font-semibold text-[var(--ink-primary)]">
-                    Bingkai kotak 1:1 di tengah (ala contoh video)
-                  </span>
-                  <span className="block text-xs text-[var(--ink-muted)]">
-                    Menampilkan kotak warna 1:1 di atas latar bingkai atas-bawah.
-                  </span>
-                </div>
+            <div className="space-y-2.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-2.5">
+              <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-[var(--ink-primary)]">
+                <span>Bingkai kotak 1:1</span>
                 <input
                   type="checkbox"
                   checked={background.framedSquareCard}
                   onChange={(e) =>
-                    onBackgroundChange({
-                      ...background,
-                      framedSquareCard: e.target.checked,
-                    })
+                    onBackgroundChange({ ...background, framedSquareCard: e.target.checked })
                   }
-                  className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[var(--ink-primary)]"
+                  className="h-4 w-4 cursor-pointer accent-[var(--ink-primary)]"
                 />
               </label>
 
               {background.framedSquareCard ? (
-                <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2.5">
-                  <label htmlFor="frame-backdrop-color" className="text-xs text-[var(--ink-secondary)]">
-                    Warna bingkai luar
+                <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2">
+                  <label htmlFor="frame-backdrop-color" className="text-xs text-[var(--ink-muted)]">
+                    Bingkai luar
                   </label>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() =>
-                        onBackgroundChange({ ...background, frameBackdropColor: "#000000" })
-                      }
-                      className={`h-7 cursor-pointer rounded px-2.5 text-xs font-medium ${
+                      onClick={() => onBackgroundChange({ ...background, frameBackdropColor: "#000000" })}
+                      className={`h-7 cursor-pointer rounded px-2 text-xs font-medium ${
                         background.frameBackdropColor === "#000000"
                           ? "bg-[var(--ink-primary)] text-[var(--surface-panel)]"
                           : "border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)]"
@@ -261,10 +232,8 @@ export function BackgroundTab({
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        onBackgroundChange({ ...background, frameBackdropColor: "#FFFFFF" })
-                      }
-                      className={`h-7 cursor-pointer rounded px-2.5 text-xs font-medium ${
+                      onClick={() => onBackgroundChange({ ...background, frameBackdropColor: "#FFFFFF" })}
+                      className={`h-7 cursor-pointer rounded px-2 text-xs font-medium ${
                         background.frameBackdropColor === "#FFFFFF"
                           ? "bg-[var(--ink-primary)] text-[var(--surface-panel)]"
                           : "border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)]"
@@ -277,12 +246,9 @@ export function BackgroundTab({
                       type="color"
                       value={background.frameBackdropColor}
                       onChange={(e) =>
-                        onBackgroundChange({
-                          ...background,
-                          frameBackdropColor: e.target.value,
-                        })
+                        onBackgroundChange({ ...background, frameBackdropColor: e.target.value })
                       }
-                      className="h-7 w-9 cursor-pointer rounded border border-[var(--border-strong)]"
+                      className="h-7 w-8 cursor-pointer rounded border border-[var(--border-strong)]"
                     />
                   </div>
                 </div>
@@ -292,11 +258,9 @@ export function BackgroundTab({
         </section>
       ) : null}
 
+      {/* 3. Gradient */}
       {background.mode === "gradient" ? (
-        <section aria-labelledby="gradient-heading" className="space-y-4">
-          <h3 id="gradient-heading" className="text-xs font-semibold text-[var(--ink-secondary)]">
-            Preset gradien
-          </h3>
+        <section aria-label="Gradien" className="space-y-3">
           <div className="grid grid-cols-3 gap-2">
             {GRADIENT_PRESETS.map((preset) => {
               const selected = background.gradient.id === preset.id;
@@ -305,7 +269,7 @@ export function BackgroundTab({
                   key={preset.id}
                   type="button"
                   onClick={() => onBackgroundChange({ ...background, gradient: preset })}
-                  className={`flex h-16 cursor-pointer flex-col justify-end rounded-[var(--radius-sm)] border p-2 text-left transition-transform hover:scale-[1.02] ${
+                  className={`flex h-14 cursor-pointer flex-col justify-end rounded-[var(--radius-sm)] border p-1.5 text-left transition-transform hover:scale-[1.02] ${
                     selected
                       ? "border-[var(--ink-primary)] ring-2 ring-[var(--ink-primary)] ring-offset-1"
                       : "border-[var(--border-subtle)]"
@@ -314,7 +278,7 @@ export function BackgroundTab({
                     background: `linear-gradient(${preset.angle}deg, ${preset.from}, ${preset.to})`,
                   }}
                 >
-                  <span className="inline-block w-fit rounded bg-white/85 px-1.5 py-0.5 text-[11px] font-medium text-[#141413]">
+                  <span className="w-fit rounded bg-white/85 px-1.5 py-0.5 text-[10px] font-medium text-[#141413]">
                     {preset.name}
                   </span>
                 </button>
@@ -322,9 +286,9 @@ export function BackgroundTab({
             })}
           </div>
 
-          <div className="grid grid-cols-2 gap-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-3">
+          <div className="grid grid-cols-2 gap-2.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-2.5">
             <label className="flex items-center justify-between text-xs text-[var(--ink-secondary)]">
-              <span>Warna awal</span>
+              <span>Awal</span>
               <input
                 type="color"
                 value={background.gradient.from}
@@ -334,11 +298,11 @@ export function BackgroundTab({
                     gradient: { ...background.gradient, id: "custom", from: e.target.value },
                   })
                 }
-                className="h-8 w-10 cursor-pointer rounded border border-[var(--border-strong)]"
+                className="h-7 w-9 cursor-pointer rounded border border-[var(--border-strong)]"
               />
             </label>
             <label className="flex items-center justify-between text-xs text-[var(--ink-secondary)]">
-              <span>Warna akhir</span>
+              <span>Akhir</span>
               <input
                 type="color"
                 value={background.gradient.to}
@@ -348,39 +312,30 @@ export function BackgroundTab({
                     gradient: { ...background.gradient, id: "custom", to: e.target.value },
                   })
                 }
-                className="h-8 w-10 cursor-pointer rounded border border-[var(--border-strong)]"
+                className="h-7 w-9 cursor-pointer rounded border border-[var(--border-strong)]"
               />
             </label>
           </div>
         </section>
       ) : null}
 
+      {/* 4. Image Upload */}
       {background.mode === "image" ? (
-        <section aria-labelledby="image-upload-heading" className="space-y-3">
-          <h3 id="image-upload-heading" className="text-xs font-semibold text-[var(--ink-secondary)]">
-            Unggah atau seret foto latar
-          </h3>
+        <section aria-label="Foto latar" className="space-y-2.5">
           <label
             htmlFor="bg-image-input"
             onDragOver={(e) => handleZoneDragOver(e, "image")}
             onDragLeave={(e) => handleZoneDragLeave(e, "image")}
             onDrop={(e) => handleZoneDrop(e, "image")}
-            className={`flex min-h-[126px] cursor-pointer flex-col items-center justify-center gap-2 rounded-[var(--radius-md)] border-2 border-dashed p-5 text-center transition-colors ${
+            className={`flex min-h-[112px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[var(--radius-md)] border-2 border-dashed p-4 text-center transition-colors ${
               isDraggingImage
                 ? "border-[var(--accent-signal)] bg-[var(--accent-signal-soft)]"
                 : "border-[var(--border-strong)] bg-[var(--surface-canvas)] hover:border-[var(--ink-primary)] hover:bg-[var(--surface-panel)]"
             }`}
           >
-            <Upload className="h-5 w-5 text-[var(--ink-secondary)]" aria-hidden="true" />
-            <span className="text-sm font-medium text-[var(--ink-primary)]">
-              {isDraggingImage
-                ? "Lepaskan foto di sini"
-                : imageFileName
-                  ? "Seret foto baru atau klik untuk ganti"
-                  : "Seret & lepas foto di sini, atau klik pilih"}
-            </span>
-            <span className="text-xs text-[var(--ink-muted)]">
-              Mendukung JPG, PNG, WebP. Kamu juga bisa langsung drag & drop ke kotak pratinjau.
+            <Upload className="h-4 w-4 text-[var(--ink-secondary)]" aria-hidden="true" />
+            <span className="text-xs font-medium text-[var(--ink-primary)]">
+              {isDraggingImage ? "Lepas foto" : "Drop foto di sini atau klik pilih"}
             </span>
           </label>
           <input
@@ -407,40 +362,23 @@ export function BackgroundTab({
         </section>
       ) : null}
 
+      {/* 5. Video Upload */}
       {background.mode === "video" ? (
-        <section aria-labelledby="video-upload-heading" className="space-y-3.5">
-          <div className="flex items-center justify-between">
-            <h3 id="video-upload-heading" className="text-xs font-semibold text-[var(--ink-secondary)]">
-              Unggah atau seret video overlay (maks. 30 detik)
-            </h3>
-            {background.videoDuration > 0 ? (
-              <span className="text-xs tabular-nums text-[var(--ink-muted)]">
-                {background.videoWidth}×{background.videoHeight}
-              </span>
-            ) : null}
-          </div>
-
+        <section aria-label="Video latar" className="space-y-3">
           <label
             htmlFor="bg-video-input"
             onDragOver={(e) => handleZoneDragOver(e, "video")}
             onDragLeave={(e) => handleZoneDragLeave(e, "video")}
             onDrop={(e) => handleZoneDrop(e, "video")}
-            className={`flex min-h-[128px] cursor-pointer flex-col items-center justify-center gap-2 rounded-[var(--radius-md)] border-2 border-dashed p-5 text-center transition-colors ${
+            className={`flex min-h-[112px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[var(--radius-md)] border-2 border-dashed p-4 text-center transition-colors ${
               isDraggingVideo
                 ? "border-[var(--accent-signal)] bg-[var(--accent-signal-soft)]"
                 : "border-[var(--border-strong)] bg-[var(--surface-canvas)] hover:border-[var(--ink-primary)] hover:bg-[var(--surface-panel)]"
             }`}
           >
-            <Film className="h-5 w-5 text-[var(--ink-secondary)]" aria-hidden="true" />
-            <span className="text-sm font-medium text-[var(--ink-primary)]">
-              {isDraggingVideo
-                ? "Lepaskan video di sini"
-                : videoFileName
-                  ? "Seret video baru atau klik untuk ganti"
-                  : "Seret & lepas video di sini, atau klik pilih"}
-            </span>
-            <span className="text-xs text-[var(--ink-muted)]">
-              MP4, MOV, atau WebM. Video tampil penuh dengan overlay lirik kotak 1:1 transparan.
+            <Film className="h-4 w-4 text-[var(--ink-secondary)]" aria-hidden="true" />
+            <span className="text-xs font-medium text-[var(--ink-primary)]">
+              {isDraggingVideo ? "Lepas video" : "Drop video di sini atau klik pilih (maks. 30d)"}
             </span>
           </label>
           <input
@@ -452,7 +390,7 @@ export function BackgroundTab({
           />
 
           {videoFileName ? (
-            <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-3.5">
+            <div className="space-y-2.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-3">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="truncate font-medium text-[var(--ink-primary)]">
                   {videoFileName}
@@ -468,49 +406,35 @@ export function BackgroundTab({
               </div>
 
               {background.videoDuration > 1 ? (
-                <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-2.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[var(--ink-secondary)]">
-                      Potong video (batas maks. 30 detik)
-                    </span>
-                    <span className="tabular-nums font-semibold text-[var(--ink-primary)]">
-                      {trimLength.toFixed(1)}d dipakai
-                    </span>
+                <div className="space-y-2 border-t border-[var(--border-subtle)] pt-2">
+                  <div className="flex justify-between text-[11px] text-[var(--ink-muted)]">
+                    <label htmlFor="video-trim-start">Mulai {formatClock(background.videoTrimStart, true)}</label>
+                    <span className="font-semibold text-[var(--ink-primary)]">{trimLength.toFixed(1)}d</span>
                   </div>
-
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] text-[var(--ink-muted)]">
-                      <label htmlFor="video-trim-start">Mulai: {formatClock(background.videoTrimStart, true)}</label>
-                      <span>Total: {formatClock(background.videoDuration, true)}</span>
-                    </div>
-                    <input
-                      id="video-trim-start"
-                      type="range"
-                      min={0}
-                      max={Math.max(0, Number((background.videoDuration - 1).toFixed(1)))}
-                      step={0.1}
-                      value={background.videoTrimStart}
-                      onChange={(e) => handleTrimStartChange(Number(e.target.value))}
-                      className="studio-range"
-                    />
+                  <input
+                    id="video-trim-start"
+                    type="range"
+                    min={0}
+                    max={Math.max(0, Number((background.videoDuration - 1).toFixed(1)))}
+                    step={0.1}
+                    value={background.videoTrimStart}
+                    onChange={(e) => handleTrimStartChange(Number(e.target.value))}
+                    className="studio-range"
+                  />
+                  <div className="flex justify-between text-[11px] text-[var(--ink-muted)]">
+                    <label htmlFor="video-trim-end">Selesai {formatClock(background.videoTrimEnd, true)}</label>
+                    <span>Total {formatClock(background.videoDuration)}</span>
                   </div>
-
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] text-[var(--ink-muted)]">
-                      <label htmlFor="video-trim-end">Selesai: {formatClock(background.videoTrimEnd, true)}</label>
-                      <span>Maks rentang 30.0d</span>
-                    </div>
-                    <input
-                      id="video-trim-end"
-                      type="range"
-                      min={Math.min(background.videoDuration, Number((background.videoTrimStart + 1).toFixed(1)))}
-                      max={Number(background.videoDuration.toFixed(1))}
-                      step={0.1}
-                      value={background.videoTrimEnd}
-                      onChange={(e) => handleTrimEndChange(Number(e.target.value))}
-                      className="studio-range"
-                    />
-                  </div>
+                  <input
+                    id="video-trim-end"
+                    type="range"
+                    min={Math.min(background.videoDuration, Number((background.videoTrimStart + 1).toFixed(1)))}
+                    max={Number(background.videoDuration.toFixed(1))}
+                    step={0.1}
+                    value={background.videoTrimEnd}
+                    onChange={(e) => handleTrimEndChange(Number(e.target.value))}
+                    className="studio-range"
+                  />
                 </div>
               ) : null}
             </div>
@@ -518,24 +442,24 @@ export function BackgroundTab({
         </section>
       ) : null}
 
-      {/* 3. Aspect Ratio Selector */}
-      <section aria-labelledby="aspect-ratio-heading" className="space-y-3 border-t border-[var(--border-subtle)] pt-5">
+      {/* 6. Aspect Ratio */}
+      <section aria-labelledby="aspect-ratio-heading" className="space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
         <div className="flex items-center justify-between">
-          <h2 id="aspect-ratio-heading" className="text-sm font-semibold text-[var(--ink-primary)]">
-            Rasio hasil video
+          <h2 id="aspect-ratio-heading" className="text-xs font-semibold text-[var(--ink-secondary)]">
+            Rasio
           </h2>
-          <span className="tabular-nums text-xs text-[var(--ink-muted)]">
-            {exportDims.width} × {exportDims.height} px
+          <span className="tabular-nums text-[11px] text-[var(--ink-muted)]">
+            {exportDims.width} × {exportDims.height}
           </span>
         </div>
 
-        <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Pilih rasio video">
+        <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Rasio video">
           {(
             [
-              { id: "9:16" as const, label: "9:16", sub: "Reels" },
-              { id: "1:1" as const, label: "1:1", sub: "Kotak" },
-              { id: "16:9" as const, label: "16:9", sub: "Lanskap" },
-              { id: "auto" as const, label: "Auto", sub: "Video" },
+              { id: "9:16" as const, label: "9:16" },
+              { id: "1:1" as const, label: "1:1" },
+              { id: "16:9" as const, label: "16:9" },
+              { id: "auto" as const, label: "Auto" },
             ] as const
           ).map((ratio) => {
             const active = aspectRatio === ratio.id;
@@ -548,23 +472,17 @@ export function BackgroundTab({
                 aria-checked={active}
                 disabled={disabled}
                 onClick={() => onAspectRatioChange(ratio.id)}
-                className={`flex min-h-[54px] cursor-pointer flex-col items-center justify-center rounded-[var(--radius-sm)] border px-2 py-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                className={`min-h-[40px] cursor-pointer rounded-[var(--radius-sm)] border text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                   active
                     ? "border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-panel)]"
                     : "border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)] hover:border-[var(--border-strong)]"
                 }`}
               >
-                <span className="text-xs font-semibold">{ratio.label}</span>
-                <span className={`text-[11px] ${active ? "opacity-80" : "text-[var(--ink-muted)]"}`}>
-                  {ratio.sub}
-                </span>
+                {ratio.label}
               </button>
             );
           })}
         </div>
-        <p className="text-xs text-[var(--ink-muted)]">
-          Apa pun rasio videonya, area teks lirik tetap terkunci dalam proporsi kotak 1:1 di tengah.
-        </p>
       </section>
     </div>
   );

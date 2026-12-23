@@ -1065,11 +1065,11 @@ export function SymphoniaStudio() {
 
       {/* Minimalist Studio Header */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--surface-panel)]/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-[1360px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-4 min-w-0">
+        <div className="mx-auto flex h-14 max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-6">
+          <div className="flex items-center gap-3.5 min-w-0">
             <SymphoniaLogo />
             {selectedTrack ? (
-              <div className="hidden items-center gap-2 border-l border-[var(--border-subtle)] pl-4 md:flex min-w-0">
+              <div className="hidden items-center gap-1.5 border-l border-[var(--border-subtle)] pl-3.5 md:flex min-w-0">
                 <span className="truncate text-sm font-medium text-[var(--ink-primary)]">
                   {selectedTrack.title}
                 </span>
@@ -1080,49 +1080,33 @@ export function SymphoniaStudio() {
             ) : null}
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="hidden text-xs text-[var(--ink-muted)] sm:inline">
-              Gratis tanpa login
-            </span>
-            <button
-              type="button"
-              disabled={isExporting}
-              onClick={handleExportMp4}
-              className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] bg-[var(--ink-primary)] px-4 text-sm font-medium text-[var(--surface-panel)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
-            >
-              {isExporting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  <span className="tabular-nums">{exportProgress.progress}%</span>
-                </>
-              ) : (
-                <>
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  <span>Unduh MP4 ({exportDurationSec}d)</span>
-                </>
-              )}
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={isExporting}
+            onClick={handleExportMp4}
+            className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] bg-[var(--ink-primary)] px-3.5 text-xs font-medium text-[var(--surface-panel)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55 sm:text-sm"
+          >
+            {isExporting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <span className="tabular-nums">{exportProgress.progress}%</span>
+              </>
+            ) : (
+              <>
+                <Download className="h-4 w-4" aria-hidden="true" />
+                <span>Unduh ({exportDurationSec}d)</span>
+              </>
+            )}
+          </button>
         </div>
       </header>
 
       {/* Main Studio Workspace */}
       <main
         id="studio-main"
-        className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-7"
+        className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-4 py-5 sm:px-6"
       >
-        <section className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
-          <div className="space-y-1 max-w-2xl">
-            <h1 className="text-2xl font-semibold tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[28px]">
-              Studio video lirik kotak 1:1
-            </h1>
-            <p className="text-sm leading-relaxed text-[var(--ink-secondary)]">
-              Putar lagu penuh dari Spotify atau YouTube Music agar langsung sinkron dengan lirik, lalu pilih potongan maksimal 30 detik untuk diekspor ke MP4.
-            </p>
-          </div>
-        </section>
-
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,490px)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,460px)_minmax(0,1fr)]">
           {/* Left Panel: Editor Controls */}
           <div className="order-2 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] lg:order-1">
             <nav
@@ -1132,9 +1116,9 @@ export function SymphoniaStudio() {
             >
               {(
                 [
-                  { id: "lyrics" as const, label: "Lagu & Lirik", icon: Music2 },
-                  { id: "background" as const, label: "Latar & Video", icon: ImageIcon },
-                  { id: "typography" as const, label: "Teks & Kontras", icon: Type },
+                  { id: "lyrics" as const, label: "Lirik", icon: Music2 },
+                  { id: "background" as const, label: "Latar", icon: ImageIcon },
+                  { id: "typography" as const, label: "Teks", icon: Type },
                 ] as const
               ).map((tab) => {
                 const Icon = tab.icon;
@@ -1249,7 +1233,7 @@ export function SymphoniaStudio() {
           </div>
 
           {/* Right Panel: Sticky Live Preview Stage */}
-          <div className="order-1 lg:sticky lg:top-24 lg:order-2">
+          <div className="order-1 lg:sticky lg:top-20 lg:order-2">
             <PreviewStage
               canvasRef={canvasRef}
               canvasWidth={previewDimensions.width}
@@ -1287,13 +1271,6 @@ export function SymphoniaStudio() {
           </div>
         </div>
       </main>
-
-      <footer className="border-t border-[var(--border-subtle)] bg-[var(--surface-panel)] py-5">
-        <div className="mx-auto flex max-w-[1360px] flex-col items-start justify-between gap-2 px-4 text-xs text-[var(--ink-muted)] sm:flex-row sm:items-center sm:px-6 lg:px-8">
-          <p>Symphonia — Semua proses render video dan audio berjalan langsung di browser perangkatmu.</p>
-          <p>Lirik dari LRCLIB, pemutaran lagu penuh via YouTube Player.</p>
-        </div>
-      </footer>
     </div>
   );
 }
