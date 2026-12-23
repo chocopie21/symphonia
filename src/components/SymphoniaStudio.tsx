@@ -19,7 +19,7 @@ import { DEFAULT_DEMO_LYRICS, GRADIENT_PRESETS } from "@/lib/presets";
 import { recommendClipHighlights, type ClipRecommendation } from "@/lib/highlights";
 import { DynamicContrastTracker } from "@/lib/contrast";
 import { getCanvasDimensions, renderSymphoniaFrame } from "@/lib/canvas-renderer";
-import { exportSymphoniaVideo, exportSymphoniaWithTabAudio } from "@/lib/exporter";
+import { exportSymphoniaVideo } from "@/lib/exporter";
 import {
   loadYouTubeIframeApi,
   SmoothYouTubeClock,
@@ -118,15 +118,6 @@ export function SymphoniaStudio() {
     message: "",
   });
 
-  // Detect desktop tab-audio support (mobile Chrome/Safari do not support getDisplayMedia)
-  const [supportsTabAudioCapture, setSupportsTabAudioCapture] = useState(false);
-
-  useEffect(() => {
-    const isMobileUa = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    const hasDisplayMedia = Boolean(navigator.mediaDevices?.getDisplayMedia);
-    setSupportsTabAudioCapture(!isMobileUa && hasDisplayMedia);
-  }, []);
-
   // Refs for 60fps canvas + YouTube/Audio/Video master clock
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const samplerCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -140,6 +131,8 @@ export function SymphoniaStudio() {
   const ytReadyRef = useRef(false);
   const ytClockRef = useRef(new SmoothYouTubeClock());
   const pendingYtVideoIdRef = useRef<string | null>(null);
+  const ytCandidatesRef = useRef<YouTubeMatchCandidate[]>([]);
+  const loadRequestIdRef = useRef(0);
 
   const playheadRef = useRef(3.4);
   const isPlayingRef = useRef(false);
@@ -149,6 +142,10 @@ export function SymphoniaStudio() {
   const lastContrastWallRef = useRef<number>(0);
 
   const activeYtCandidate = ytCandidates[ytCandidateIdx] ?? null;
+
+  useEffect(() => {
+    ytCandidatesRef.current = ytCandidates;
+  }, [ytCandidates]);
 
   const previewAudioProxyUrl = useMemo(() => {
     if (!selectedTrack?.previewUrl) return null;
@@ -166,10 +163,13 @@ export function SymphoniaStudio() {
     [lines, selectedTrack?.title],
   );
 
-  // Compute timeline duration: 30s in preview_30s mode, full song duration otherwise
+  // Compute timeline duration: 30s in preview_30s, trimmed video length in video_audio, full song otherwise
   const fullDurationSec = useMemo(() => {
     if (audioSourceMode === "preview_30s") {
       return 30;
+    }
+    if (audioSourceMode === "video_audio" && background.videoTrimEnd > background.videoTrimStart) {
+      return Math.max(1, Number((background.videoTrimEnd - background.videoTrimStart).toFixed(1)));
     }
     const lastLineEnd = lines.length > 0 ? lines[lines.length - 1].endSec + 1 : 30;
     if (audioSourceMode === "upload_audio" && uploadedAudioDuration > 0) {
@@ -188,6 +188,8 @@ export function SymphoniaStudio() {
   }, [
     activeYtCandidate,
     audioSourceMode,
+    background.videoTrimEnd,
+    background.videoTrimStart,
     lines,
     selectedTrack,
     uploadedAudioDuration,
@@ -262,7 +264,10 @@ export function SymphoniaStudio() {
     }
 
     const inputs = renderInputsRef.current;
-    const lyricBase = inputs.audioSourceMode === "preview_30s" ? inputs.previewLyricStartSec : 0;
+    const lyricBase =
+      inputs.audioSourceMode === "preview_30s" || inputs.audioSourceMode === "video_audio"
+        ? inputs.previewLyricStartSec
+        : 0;
     const result = renderSymphoniaFrame({
       ctx,
       canvas,
@@ -370,9 +375,15 @@ export function SymphoniaStudio() {
           },
           onError: () => {
             setIsBuffering(false);
-            // Automatically fall back to next candidate if embed is restricted (error 101/150)
+            // Fix #9: Bound fallback within ytCandidates length; if exhausted, switch cleanly to 30d preview
             setYtCandidateIdx((prev) => {
-              return prev + 1;
+              const total = ytCandidatesRef.current.length;
+              if (prev + 1 < total) return prev + 1;
+              setAudioSourceMode((curr) =>
+                curr === "youtube_full" ? (previewAudioProxyUrl ? "preview_30s" : "mute") : curr,
+              );
+              setLyricsNotice("Embed YouTube dibatasi pada lagu ini — dialihkan ke audio 30d.");
+              return prev;
             });
           },
         },
@@ -470,6 +481,7 @@ export function SymphoniaStudio() {
     }
 
     // 2. Local Audio (Preview 30s OR Uploaded Full MP3)
+    // Fix #2: Call play() synchronously inside user tap gesture (no async play() blocked on mobile)
     const audio = audioElRef.current;
     const usesLocalAudio =
       (inputs.audioSourceMode === "upload_audio" || inputs.audioSourceMode === "preview_30s") &&
@@ -477,44 +489,49 @@ export function SymphoniaStudio() {
     if (audio && usesLocalAudio) {
       audio.muted = inputs.isMuted;
       const target = Math.max(0, songTimeSec);
-      const applySeekAndPlay = () => {
-        if (Number.isFinite(audio.duration) && audio.duration > 0) {
-          audio.currentTime = Math.min(Math.max(0, audio.duration - 0.05), target);
-        } else {
-          audio.currentTime = target;
-        }
-        if (shouldPlay && isPlayingRef.current) {
-          audio.play().catch(() => {});
-        } else {
-          audio.pause();
+      const applySeek = () => {
+        const clamped =
+          Number.isFinite(audio.duration) && audio.duration > 0
+            ? Math.min(Math.max(0, audio.duration - 0.05), target)
+            : target;
+        if (Math.abs(audio.currentTime - clamped) > 0.2) {
+          audio.currentTime = clamped;
         }
       };
+
       if (audio.readyState >= 1) {
-        applySeekAndPlay();
+        applySeek();
       } else {
-        const onReady = () => {
-          audio.removeEventListener("loadedmetadata", onReady);
-          applySeekAndPlay();
-        };
-        audio.addEventListener("loadedmetadata", onReady, { once: true });
-        if (shouldPlay) audio.play().catch(() => {});
+        audio.addEventListener("loadedmetadata", applySeek, { once: true });
+      }
+
+      if (shouldPlay) {
+        audio.play().catch(() => {});
+      } else {
+        audio.pause();
       }
     } else if (audio) {
       audio.pause();
     }
 
-    // 3. Uploaded Background Video
+    // 3. Uploaded Background Video (Fix #6: Clean 0..trimLen timeline in video_audio mode)
     const video = videoElRef.current;
     if (video && inputs.background.mode === "video" && inputs.background.videoUrl) {
       const trimLen = Math.max(
         0.5,
         inputs.background.videoTrimEnd - inputs.background.videoTrimStart,
       );
-      const offsetInClip = Math.max(0, songTimeSec - inputs.exportStartSec);
+      const offsetInClip =
+        inputs.audioSourceMode === "video_audio"
+          ? Math.max(0, songTimeSec)
+          : Math.max(0, songTimeSec - inputs.exportStartSec);
       const targetVideoTime = inputs.background.videoTrimStart + (offsetInClip % trimLen);
       video.muted = inputs.isMuted || inputs.audioSourceMode !== "video_audio";
       if (video.readyState >= 1 && Number.isFinite(video.duration) && video.duration > 0) {
-        video.currentTime = Math.min(Math.max(0, video.duration - 0.05), targetVideoTime);
+        const clamped = Math.min(Math.max(0, video.duration - 0.05), targetVideoTime);
+        if (Math.abs(video.currentTime - clamped) > 0.2) {
+          video.currentTime = clamped;
+        }
       }
       if (shouldPlay) {
         video.play().catch(() => {});
@@ -588,9 +605,10 @@ export function SymphoniaStudio() {
         cur.background.mode === "video" &&
         cur.background.videoUrl
       ) {
+        // Fix #6: Master clock directly from videoTrimStart -> 0..trimLen without random jumps
         const video = videoElRef.current;
         if (!video.paused && video.readyState >= 2) {
-          nextTime = cur.exportStartSec + Math.max(0, video.currentTime - cur.background.videoTrimStart);
+          nextTime = Math.max(0, video.currentTime - cur.background.videoTrimStart);
           if (
             video.ended ||
             nextTime >= maxT ||
@@ -664,13 +682,10 @@ export function SymphoniaStudio() {
     [drawFrameAt, syncMediaToSongTime],
   );
 
-  // Clicking a lyric line:
-  // - In Preview 30d mode: 1-tap live sync (locks this line to the exact current audio second so preview === MP4!)
-  // - In Full song mode: jumps audio & canvas straight to that exact timestamp!
   const handleJumpToLyricLine = useCallback(
     (line: LyricLine) => {
       const inputs = renderInputsRef.current;
-      if (inputs.audioSourceMode === "preview_30s") {
+      if (inputs.audioSourceMode === "preview_30s" || inputs.audioSourceMode === "video_audio") {
         if (isPlayingRef.current) {
           const syncedStart = Math.max(
             0,
@@ -763,7 +778,9 @@ export function SymphoniaStudio() {
   }, [handleTogglePlay]);
 
   // Fetch synced lyrics + duration-matched full-song YouTube audio IN PARALLEL
+  // Fix #7: Guard with loadRequestIdRef so rapid track switches never overwrite newer selections
   const loadTrackFullAssets = useCallback(async (track: TrackCandidate) => {
+    const reqId = ++loadRequestIdRef.current;
     setIsLoadingLyrics(true);
     setIsLoadingYouTube(true);
     setLyricsNotice(null);
@@ -811,6 +828,7 @@ export function SymphoniaStudio() {
         );
 
     const [lyricsRes, ytRes] = await Promise.allSettled([lyricsPromise, ytPromise]);
+    if (reqId !== loadRequestIdRef.current) return;
 
     // 1. Apply synced lyrics
     if (lyricsRes.status === "fulfilled" && lyricsRes.value?.found && lyricsRes.value.lines.length > 0) {
@@ -818,14 +836,14 @@ export function SymphoniaStudio() {
       setLines(fetchedLines);
       setLyricsSynced(lyricsRes.value.synced);
       const recs = recommendClipHighlights(fetchedLines, track.title);
-      const recommendedStart = recs.length > 0 ? recs[0].startSec : Number(fetchedLines[0].startSec.toFixed(1));
+      const recommendedStart =
+        recs.length > 0 ? recs[0].startSec : Number(fetchedLines[0].startSec.toFixed(1));
       const recommendedDur = recs.length > 0 ? recs[0].durationSec : 25;
 
       setPreviewLyricStartSec(recommendedStart);
 
-      // On mobile browsers where YouTube tab-audio capture isn't supported, prefer WYSIWYG Preview 30d when available
-      const useMobilePreview = !supportsTabAudioCapture && Boolean(track.previewUrl);
-      if (useMobilePreview) {
+      // Default to zero-popup WYSIWYG 30d preview whenever available (works identically on Desktop & Mobile!)
+      if (track.previewUrl) {
         setExportStartSec(0);
         setExportDurationSec(Math.min(30, recommendedDur));
       } else {
@@ -836,20 +854,17 @@ export function SymphoniaStudio() {
       setCurrentTimeSec(0);
     } else {
       setLyricsSynced(false);
-      setLyricsNotice(
-        "Lirik tidak ditemukan di database. Klik Edit untuk tempel manual.",
-      );
+      setLyricsNotice("Lirik tidak ditemukan di database. Klik Edit untuk tempel manual.");
     }
     setIsLoadingLyrics(false);
 
-    // 2. Apply audio mode (YouTube Full on desktop, WYSIWYG Preview 30d on mobile if available)
+    // 2. Apply audio mode (default to zero-popup 30d preview when available; Full YouTube still 1 click away)
     if (ytRes.status === "fulfilled" && ytRes.value?.found && ytRes.value.candidates.length > 0) {
       setYtCandidates(ytRes.value.candidates);
       setYtCandidateIdx(0);
       setAudioSourceMode((prev) => {
         if (prev === "upload_audio" || prev === "video_audio") return prev;
-        if (!supportsTabAudioCapture && track.previewUrl) return "preview_30s";
-        return "youtube_full";
+        return track.previewUrl ? "preview_30s" : "youtube_full";
       });
     } else {
       setYtCandidates([]);
@@ -860,7 +875,7 @@ export function SymphoniaStudio() {
       });
     }
     setIsLoadingYouTube(false);
-  }, [supportsTabAudioCapture]);
+  }, []);
 
   const handleSelectTrack = useCallback(
     (track: TrackCandidate) => {
@@ -1043,133 +1058,48 @@ export function SymphoniaStudio() {
     [handleUploadAudioFile, handleUploadImage, handleUploadVideo],
   );
 
-  const handleExportFast = useCallback(
-    async (forceMute = false) => {
-      pausePlayback();
-      const baseName = selectedTrack
-        ? `symphonia-${selectedTrack.artist}-${selectedTrack.title}`
-        : "symphonia-lyric-video";
-
-      const effectiveMode: AudioSourceMode = forceMute ? "mute" : audioSourceMode;
-      const lyricStartSec =
-        audioSourceMode === "preview_30s"
-          ? previewLyricStartSec + exportStartSec
-          : exportStartSec;
-
-      await exportSymphoniaVideo({
-        aspectRatio,
-        background,
-        typography,
-        lines,
-        exportStartSec,
-        exportDurationSec,
-        lyricStartSec,
-        syncTrimSec,
-        audioSourceMode: effectiveMode,
-        previewAudioUrl: effectiveMode === "preview_30s" ? previewAudioProxyUrl : null,
-        uploadedAudioUrl,
-        videoElement: videoElRef.current,
-        imageElement: imageElRef.current,
-        fileName: baseName,
-        onProgress: setExportProgress,
-      });
-    },
-    [
-      aspectRatio,
-      audioSourceMode,
-      background,
-      exportDurationSec,
-      exportStartSec,
-      lines,
-      pausePlayback,
-      previewAudioProxyUrl,
-      previewLyricStartSec,
-      selectedTrack,
-      syncTrimSec,
-      typography,
-      uploadedAudioUrl,
-    ],
-  );
-
   const handleExportMp4 = useCallback(async () => {
-    // On desktop Chrome/Edge with YouTube full-song audio, record live synced tab audio.
-    // On mobile browsers (where getDisplayMedia isn't supported), automatically export native MP4 + preview/local audio!
-    if (
-      audioSourceMode === "youtube_full" &&
-      supportsTabAudioCapture &&
-      ytPlayerRef.current &&
-      ytReadyRef.current
-    ) {
-      pausePlayback();
-      const baseName = selectedTrack
-        ? `symphonia-${selectedTrack.artist}-${selectedTrack.title}`
-        : "symphonia-lyric-video";
+    pausePlayback();
+    const baseName = selectedTrack
+      ? `symphonia-${selectedTrack.artist}-${selectedTrack.title}`
+      : "symphonia-lyric-video";
 
-      await exportSymphoniaWithTabAudio({
-        aspectRatio,
-        background,
-        typography,
-        lines,
-        exportStartSec,
-        exportDurationSec,
-        syncTrimSec,
-        videoElement: videoElRef.current,
-        imageElement: imageElRef.current,
-        fileName: baseName,
-        startMediaAtExportStart: async () => {
-          const player = ytPlayerRef.current;
-          if (!player) return;
-          player.unMute();
-          player.setVolume(100);
-          ytClockRef.current.reset(exportStartSec);
-          player.seekTo(exportStartSec, true);
-          player.playVideo();
+    const lyricStartSec =
+      audioSourceMode === "preview_30s" || audioSourceMode === "video_audio"
+        ? previewLyricStartSec + exportStartSec
+        : exportStartSec;
 
-          // Wait up to 4s for YouTube player to enter PLAYING state (1) so frame 0 matches audio start
-          await new Promise<void>((resolve) => {
-            const startedAt = performance.now();
-            const poll = () => {
-              if (player.getPlayerState() === 1 || performance.now() - startedAt > 4000) {
-                ytClockRef.current.reset(player.getCurrentTime());
-                resolve();
-                return;
-              }
-              setTimeout(poll, 40);
-            };
-            poll();
-          });
-        },
-        stopMedia: () => {
-          try {
-            ytPlayerRef.current?.pauseVideo();
-          } catch {
-            // Ignore
-          }
-        },
-        getLiveSongTimeSec: () => {
-          const player = ytPlayerRef.current;
-          if (!player) return exportStartSec;
-          return ytClockRef.current.sample(player, performance.now());
-        },
-        onProgress: setExportProgress,
-      });
-      return;
-    }
-
-    await handleExportFast(false);
+    await exportSymphoniaVideo({
+      aspectRatio,
+      background,
+      typography,
+      lines,
+      exportStartSec,
+      exportDurationSec,
+      lyricStartSec,
+      syncTrimSec,
+      audioSourceMode,
+      previewAudioUrl: audioSourceMode === "preview_30s" ? previewAudioProxyUrl : null,
+      uploadedAudioUrl,
+      videoElement: videoElRef.current,
+      imageElement: imageElRef.current,
+      fileName: baseName,
+      onProgress: setExportProgress,
+    });
   }, [
     aspectRatio,
     audioSourceMode,
     background,
     exportDurationSec,
     exportStartSec,
-    handleExportFast,
     lines,
     pausePlayback,
+    previewAudioProxyUrl,
+    previewLyricStartSec,
     selectedTrack,
-    supportsTabAudioCapture,
     syncTrimSec,
     typography,
+    uploadedAudioUrl,
   ]);
 
   const isExporting =
@@ -1337,7 +1267,7 @@ export function SymphoniaStudio() {
                   onAudioSourceModeChange={(mode) => {
                     pausePlayback();
                     setAudioSourceMode(mode);
-                    if (mode === "preview_30s") {
+                    if (mode === "preview_30s" || mode === "video_audio") {
                       setExportStartSec(0);
                       playheadRef.current = 0;
                       setCurrentTimeSec(0);
@@ -1417,12 +1347,8 @@ export function SymphoniaStudio() {
               audioSourceMode={audioSourceMode}
               hasUploadedVideo={Boolean(background.videoUrl)}
               hasPreviewAudio={Boolean(previewAudioProxyUrl)}
-              supportsTabAudioCapture={supportsTabAudioCapture}
               exportProgress={exportProgress}
               onExportMp4={handleExportMp4}
-              onExportFastSilent={() => {
-                void handleExportFast(true);
-              }}
               onSwitchToPreview30s={() => {
                 pausePlayback();
                 setAudioSourceMode("preview_30s");

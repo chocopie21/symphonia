@@ -177,8 +177,10 @@ export function getVisibleWordsForLine(
 
   const duration = Math.max(0.4, line.endSec - line.startSec);
   const elapsed = Math.max(0, trackTimeSec - line.startSec);
-  // Reserve final ~22% of the line duration so the completed sentence rests cleanly before switching
-  const activeSpan = Math.max(0.25, duration * 0.78);
+  // Fix #8: Cap reveal span by word count so short lines ("Yeah", "Well") finish crisply on the beat
+  // instead of dragging slowly across long instrumental gaps
+  const naturalVocalSpan = Math.max(0.75, fullWords.length * 0.52);
+  const activeSpan = Math.max(0.25, Math.min(duration * 0.8, naturalVocalSpan));
   const progress = Math.min(1, elapsed / activeSpan);
 
   if (revealMode === "line" || progress >= 1) {

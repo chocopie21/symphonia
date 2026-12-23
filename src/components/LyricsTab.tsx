@@ -143,11 +143,11 @@ export function LyricsTab({
   };
 
   const exportEndSec = Math.min(fullDurationSec, exportStartSec + exportDurationSec);
-  const isPreview30s = audioSourceMode === "preview_30s";
-  const lyricWindowStart = isPreview30s ? previewLyricStartSec + exportStartSec : exportStartSec;
+  const isOffsetSyncedMode = audioSourceMode === "preview_30s" || audioSourceMode === "video_audio";
+  const lyricWindowStart = isOffsetSyncedMode ? previewLyricStartSec + exportStartSec : exportStartSec;
   const lyricWindowEnd = lyricWindowStart + exportDurationSec;
   const activeTrackTime =
-    (isPreview30s ? previewLyricStartSec : 0) + currentPlayTimeSec + syncTrimSec;
+    (isOffsetSyncedMode ? previewLyricStartSec : 0) + currentPlayTimeSec + syncTrimSec;
 
   return (
     <div className="space-y-5">
@@ -325,7 +325,7 @@ export function LyricsTab({
           })}
         </div>
 
-        {isPreview30s ? (
+        {isOffsetSyncedMode ? (
           <p className="rounded-[var(--radius-sm)] bg-[var(--accent-signal-soft)] px-2.5 py-1.5 text-[11px] text-[var(--accent-signal)]">
             Putar lalu tap baris lirik yang sedang dinyanyikan — hasil MP4 langsung 100% sinkron.
           </p>
@@ -393,7 +393,7 @@ export function LyricsTab({
           </span>
         </div>
 
-        {recommendations.length > 0 && !isPreview30s ? (
+        {recommendations.length > 0 && !isOffsetSyncedMode ? (
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Rekomendasi reff dan beat">
             {recommendations.map((rec) => {
               const active = Math.abs(exportStartSec - rec.startSec) < 1.2;
@@ -585,7 +585,7 @@ export function LyricsTab({
                   </span>
                   <span className="truncate font-medium">{line.text}</span>
                 </button>
-                {isPreview30s ? (
+                {isOffsetSyncedMode ? (
                   <button
                     type="button"
                     onClick={() => onJumpToLyricLine(line)}

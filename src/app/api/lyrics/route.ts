@@ -43,7 +43,9 @@ function parseSyncedLrc(lrc: string, fallbackDuration = 180): LyricLine[] {
 
   return rawLines.map((line, index) => {
     const next = rawLines[index + 1];
-    const naturalEnd = next ? Math.min(next.startSec, line.startSec + 6.5) : Math.min(fallbackDuration, line.startSec + 4.5);
+    const naturalEnd = next
+      ? Math.min(next.startSec, line.startSec + 6.5)
+      : Math.min(fallbackDuration, line.startSec + 4.5);
     const endSec = Math.max(line.startSec + 0.6, naturalEnd);
     return {
       id: `line-${index}`,
@@ -90,6 +92,51 @@ async function fetchLrcLib(url: string): Promise<Response> {
   }
 }
 
+/**
+ * Fix #1: Score fuzzy LRCLIB search candidates by duration closeness + artist/title match
+ * so we never pick a mismatched Live, Acoustic, or Sped-Up version.
+ */
+function scoreLrcRecord(
+  record: LrcLibRecord,
+  targetTrack: string,
+  targetArtist: string,
+  targetDuration?: number,
+): number {
+  let score = 0;
+  if (record.syncedLyrics) score += 100;
+  else if (record.plainLyrics) score += 10;
+  else return -999;
+
+  const recTrack = (record.trackName ?? "").toLowerCase();
+  const recArtist = (record.artistName ?? "").toLowerCase();
+  const wantTrack = targetTrack.toLowerCase();
+  const wantArtist = targetArtist.toLowerCase();
+
+  if (targetDuration && targetDuration > 15 && record.duration && record.duration > 15) {
+    const diff = Math.abs(record.duration - targetDuration);
+    if (diff <= 2) score += 80;
+    else if (diff <= 5) score += 55;
+    else if (diff <= 10) score += 20;
+    else if (diff > 20) score -= 70;
+    else score -= 25;
+  }
+
+  if (wantArtist && (recArtist.includes(wantArtist) || wantArtist.includes(recArtist))) {
+    score += 30;
+  }
+  if (recTrack === wantTrack) score += 25;
+  else if (recTrack.includes(wantTrack)) score += 12;
+
+  const versionPenalties = ["live", "acoustic", "sped up", "slowed", "remix", "instrumental", "karaoke"];
+  for (const kw of versionPenalties) {
+    if (recTrack.includes(kw) && !wantTrack.includes(kw)) {
+      score -= 45;
+    }
+  }
+
+  return score;
+}
+
 export async function GET(req: NextRequest) {
   const track = req.nextUrl.searchParams.get("track")?.trim() ?? "";
   const artist = req.nextUrl.searchParams.get("artist")?.trim() ?? "";
@@ -124,7 +171,7 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // 2. Fallback to fuzzy search (prefers records with syncedLyrics)
+  // 2. Fallback to ranked search (scores by duration + artist match, not blind index 0)
   if (!best || !best.syncedLyrics) {
     try {
       const searchParams = new URLSearchParams({
@@ -133,12 +180,15 @@ export async function GET(req: NextRequest) {
       const searchRes = await fetchLrcLib(`https://lrclib.net/api/search?${searchParams.toString()}`);
       if (searchRes.ok) {
         const records = (await searchRes.json()) as LrcLibRecord[];
-        const syncedMatch = records.find((r) => Boolean(r.syncedLyrics));
-        const plainMatch = records.find((r) => Boolean(r.plainLyrics));
-        if (syncedMatch) {
-          best = syncedMatch;
-        } else if (!best && plainMatch) {
-          best = plainMatch;
+        const ranked = records
+          .filter((r) => Boolean(r.syncedLyrics || r.plainLyrics))
+          .sort(
+            (a, b) =>
+              scoreLrcRecord(b, track, artist, duration) -
+              scoreLrcRecord(a, track, artist, duration),
+          );
+        if (ranked[0] && (ranked[0].syncedLyrics || !best)) {
+          best = ranked[0];
         }
       }
     } catch {

@@ -48,10 +48,8 @@ interface PreviewStageProps {
   audioSourceMode: AudioSourceMode;
   hasUploadedVideo: boolean;
   hasPreviewAudio: boolean;
-  supportsTabAudioCapture: boolean;
   exportProgress: ExportProgress;
   onExportMp4: () => void;
-  onExportFastSilent: () => void;
   onSwitchToPreview30s: () => void;
 }
 
@@ -84,10 +82,8 @@ export function PreviewStage({
   audioSourceMode,
   hasUploadedVideo,
   hasPreviewAudio,
-  supportsTabAudioCapture,
   exportProgress,
   onExportMp4,
-  onExportFastSilent,
   onSwitchToPreview30s,
 }: PreviewStageProps) {
   const [isDragOverStage, setIsDragOverStage] = useState(false);
@@ -492,15 +488,13 @@ export function PreviewStage({
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>
                   {audioSourceMode === "youtube_full"
-                    ? supportsTabAudioCapture
-                      ? `Unduh + Audio (${exportDurationSec}d)`
-                      : `Unduh Tanpa Audio (${exportDurationSec}d)`
+                    ? `Unduh Video (${exportDurationSec}d)`
                     : audioSourceMode === "preview_30s"
                       ? `Unduh MP4 + Audio (${exportDurationSec}d)`
                       : audioSourceMode === "video_audio" && hasUploadedVideo
-                        ? `Unduh + Audio Video (${exportDurationSec}d)`
+                        ? `Unduh MP4 + Audio Video (${exportDurationSec}d)`
                         : audioSourceMode === "upload_audio"
-                          ? `Unduh + MP3 (${exportDurationSec}d)`
+                          ? `Unduh MP4 + MP3 (${exportDurationSec}d)`
                           : `Unduh MP4 (${exportDurationSec}d)`}
                 </span>
               </>
@@ -509,21 +503,8 @@ export function PreviewStage({
 
           {audioSourceMode === "youtube_full" ? (
             <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
-              <span>
-                {supportsTabAudioCapture
-                  ? 'Aktifkan "Share tab audio" saat popup muncul.'
-                  : "Audio YouTube tidak bisa direkam di browser HP."}
-              </span>
-              {supportsTabAudioCapture ? (
-                <button
-                  type="button"
-                  disabled={isExporting}
-                  onClick={onExportFastSilent}
-                  className="shrink-0 cursor-pointer font-medium text-[var(--ink-secondary)] underline underline-offset-2 hover:text-[var(--ink-primary)] disabled:opacity-45"
-                >
-                  Tanpa audio
-                </button>
-              ) : hasPreviewAudio ? (
+              <span>Mode Full diekspor tanpa audio (siap sound TikTok/Reels).</span>
+              {hasPreviewAudio ? (
                 <button
                   type="button"
                   disabled={isExporting}
