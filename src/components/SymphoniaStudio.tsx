@@ -132,6 +132,7 @@ export function SymphoniaStudio() {
   const ytClockRef = useRef(new SmoothYouTubeClock());
   const pendingYtVideoIdRef = useRef<string | null>(null);
   const ytCandidatesRef = useRef<YouTubeMatchCandidate[]>([]);
+  const previewAudioProxyUrlRef = useRef<string | null>(null);
   const loadRequestIdRef = useRef(0);
 
   const playheadRef = useRef(3.4);
@@ -151,6 +152,10 @@ export function SymphoniaStudio() {
     if (!selectedTrack?.previewUrl) return null;
     return `/api/audio-proxy?url=${encodeURIComponent(selectedTrack.previewUrl)}`;
   }, [selectedTrack?.previewUrl]);
+
+  useEffect(() => {
+    previewAudioProxyUrlRef.current = previewAudioProxyUrl;
+  }, [previewAudioProxyUrl]);
 
   const activeLocalAudioUrl = useMemo(() => {
     if (audioSourceMode === "preview_30s") return previewAudioProxyUrl;
@@ -380,7 +385,11 @@ export function SymphoniaStudio() {
               const total = ytCandidatesRef.current.length;
               if (prev + 1 < total) return prev + 1;
               setAudioSourceMode((curr) =>
-                curr === "youtube_full" ? (previewAudioProxyUrl ? "preview_30s" : "mute") : curr,
+                curr === "youtube_full"
+                  ? previewAudioProxyUrlRef.current
+                    ? "preview_30s"
+                    : "mute"
+                  : curr,
               );
               setLyricsNotice("Embed YouTube dibatasi pada lagu ini — dialihkan ke audio 30d.");
               return prev;
@@ -1267,6 +1276,7 @@ export function SymphoniaStudio() {
                   onAudioSourceModeChange={(mode) => {
                     pausePlayback();
                     setAudioSourceMode(mode);
+                    setExportProgress({ status: "idle", progress: 0, message: "" });
                     if (mode === "preview_30s" || mode === "video_audio") {
                       setExportStartSec(0);
                       playheadRef.current = 0;
