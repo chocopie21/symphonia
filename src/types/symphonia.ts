@@ -46,7 +46,7 @@ export type AspectRatioMode = "9:16" | "1:1" | "16:9" | "auto";
 
 export type BackgroundMode = "solid" | "gradient" | "image" | "video";
 
-export type AudioSourceMode = "youtube_full" | "upload_audio" | "video_audio" | "mute";
+export type AudioSourceMode = "youtube_full" | "preview_30s" | "upload_audio" | "video_audio" | "mute";
 
 export type ReadabilityBoostMode = "none" | "shadow" | "backdrop";
 

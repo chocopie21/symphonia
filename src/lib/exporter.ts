@@ -17,6 +17,8 @@ export interface ExportMp4Options {
   lines: LyricLine[];
   exportStartSec: number;
   exportDurationSec: number;
+  /** Track lyric timestamp corresponding to t=0 of the exported clip (equals exportStartSec for full songs, or previewLyricStartSec + exportStartSec for preview_30s) */
+  lyricStartSec: number;
   syncTrimSec: number;
   audioSourceMode: AudioSourceMode;
   previewAudioUrl: string | null;
@@ -154,6 +156,7 @@ async function exportWithWebCodecs(
     lines,
     exportStartSec,
     exportDurationSec,
+    lyricStartSec,
     syncTrimSec,
     audioSourceMode,
     previewAudioUrl,
@@ -190,9 +193,9 @@ async function exportWithWebCodecs(
       background.videoTrimStart,
       duration,
     );
-  } else if (audioSourceMode === "youtube_full" && previewAudioUrl) {
-    // Mobile & fast-export path: embed official 30s catalog audio preview directly into MP4
-    audioBuffer = await fetchAndDecodeAudioBuffer(previewAudioUrl, 0, duration);
+  } else if (audioSourceMode === "preview_30s" && previewAudioUrl) {
+    // WYSIWYG: exact same 30s audio stream & start offset as preview
+    audioBuffer = await fetchAndDecodeAudioBuffer(previewAudioUrl, exportStartSec, duration);
   }
 
   let canEncodeAudio = false;
@@ -301,7 +304,7 @@ async function exportWithWebCodecs(
       background,
       typography,
       lines,
-      trackTimeSec: exportStartSec + syncTrimSec + timeSec,
+      trackTimeSec: lyricStartSec + syncTrimSec + timeSec,
       videoElement: exportVideo,
       imageElement,
       instantContrast: frameIdx === 0,
@@ -629,6 +632,7 @@ async function exportWithMediaRecorderFallback(
     lines,
     exportStartSec,
     exportDurationSec,
+    lyricStartSec,
     syncTrimSec,
     audioSourceMode,
     previewAudioUrl,
@@ -665,8 +669,8 @@ async function exportWithMediaRecorderFallback(
       background.videoTrimStart,
       duration,
     );
-  } else if (audioSourceMode === "youtube_full" && previewAudioUrl) {
-    audioBuffer = await fetchAndDecodeAudioBuffer(previewAudioUrl, 0, duration);
+  } else if (audioSourceMode === "preview_30s" && previewAudioUrl) {
+    audioBuffer = await fetchAndDecodeAudioBuffer(previewAudioUrl, exportStartSec, duration);
   }
 
   const canvasStream = canvas.captureStream(30);
@@ -735,7 +739,7 @@ async function exportWithMediaRecorderFallback(
         background,
         typography,
         lines,
-        trackTimeSec: exportStartSec + syncTrimSec + elapsed,
+        trackTimeSec: lyricStartSec + syncTrimSec + elapsed,
         videoElement,
         imageElement,
         instantContrast: elapsed < 0.05,

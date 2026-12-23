@@ -5,6 +5,7 @@ import {
   Check,
   Disc3,
   FileAudio,
+  Headphones,
   Link2,
   Loader2,
   PenLine,
@@ -59,12 +60,15 @@ interface LyricsTabProps {
   audioSourceMode: AudioSourceMode;
   onAudioSourceModeChange: (mode: AudioSourceMode) => void;
   hasYouTubeFull: boolean;
+  hasPreviewAudio: boolean;
   hasVideoAudio: boolean;
   uploadedAudioName: string | null;
   uploadedAudioDuration: number;
   onUploadAudioFile: (file: File) => void;
   onClearUploadedAudio: () => void;
+  isPlaying: boolean;
   currentPlayTimeSec: number;
+  previewLyricStartSec: number;
 }
 
 export function LyricsTab({
@@ -100,12 +104,15 @@ export function LyricsTab({
   audioSourceMode,
   onAudioSourceModeChange,
   hasYouTubeFull,
+  hasPreviewAudio,
   hasVideoAudio,
   uploadedAudioName,
   uploadedAudioDuration,
   onUploadAudioFile,
   onClearUploadedAudio,
+  isPlaying,
   currentPlayTimeSec,
+  previewLyricStartSec,
 }: LyricsTabProps) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [draftText, setDraftText] = useState("");
@@ -136,7 +143,11 @@ export function LyricsTab({
   };
 
   const exportEndSec = Math.min(fullDurationSec, exportStartSec + exportDurationSec);
-  const activeTrackTime = currentPlayTimeSec + syncTrimSec;
+  const isPreview30s = audioSourceMode === "preview_30s";
+  const lyricWindowStart = isPreview30s ? previewLyricStartSec + exportStartSec : exportStartSec;
+  const lyricWindowEnd = lyricWindowStart + exportDurationSec;
+  const activeTrackTime =
+    (isPreview30s ? previewLyricStartSec : 0) + currentPlayTimeSec + syncTrimSec;
 
   return (
     <div className="space-y-5">
@@ -256,14 +267,20 @@ export function LyricsTab({
           ) : null}
         </div>
 
-        <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Sumber audio">
+        <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label="Sumber audio">
           {(
             [
               {
                 id: "youtube_full" as const,
-                label: "YouTube",
+                label: "Full",
                 icon: PlayCircle,
                 disabled: !hasYouTubeFull && !isLoadingYouTube,
+              },
+              {
+                id: "preview_30s" as const,
+                label: "30d",
+                icon: Headphones,
+                disabled: !hasPreviewAudio,
               },
               {
                 id: "upload_audio" as const,
@@ -295,7 +312,7 @@ export function LyricsTab({
                 aria-checked={active}
                 disabled={item.disabled}
                 onClick={() => onAudioSourceModeChange(item.id)}
-                className={`flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] border px-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                className={`flex min-h-[40px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[var(--radius-sm)] border px-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                   active
                     ? "border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--surface-panel)]"
                     : "border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)] hover:border-[var(--border-strong)]"
@@ -307,6 +324,12 @@ export function LyricsTab({
             );
           })}
         </div>
+
+        {isPreview30s ? (
+          <p className="rounded-[var(--radius-sm)] bg-[var(--accent-signal-soft)] px-2.5 py-1.5 text-[11px] text-[var(--accent-signal)]">
+            Putar lalu tap baris lirik yang sedang dinyanyikan — hasil MP4 langsung 100% sinkron.
+          </p>
+        ) : null}
 
         {audioSourceMode === "youtube_full" && youtubeTitle ? (
           <div className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] bg-[var(--surface-canvas)] px-2.5 py-1.5 text-[11px]">
@@ -370,7 +393,7 @@ export function LyricsTab({
           </span>
         </div>
 
-        {recommendations.length > 0 ? (
+        {recommendations.length > 0 && !isPreview30s ? (
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Rekomendasi reff dan beat">
             {recommendations.map((rec) => {
               const active = Math.abs(exportStartSec - rec.startSec) < 1.2;
@@ -538,7 +561,8 @@ export function LyricsTab({
           {lines.map((line) => {
             const isCurrentlySinging =
               activeTrackTime >= line.startSec && activeTrackTime < line.endSec;
-            const inExportWindow = line.endSec > exportStartSec && line.startSec < exportEndSec;
+            const inExportWindow =
+              line.endSec > lyricWindowStart && line.startSec < lyricWindowEnd;
             return (
               <div
                 key={line.id}
@@ -561,19 +585,33 @@ export function LyricsTab({
                   </span>
                   <span className="truncate font-medium">{line.text}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onSetLineAsExportStart(line)}
-                  aria-label={`Mulai klip dari ${line.text}`}
-                  title="Mulai klip dari sini"
-                  className={`shrink-0 cursor-pointer rounded px-1.5 py-1 text-[10px] font-medium transition-colors ${
-                    isCurrentlySinging
-                      ? "bg-white/15 text-white hover:bg-white/25"
-                      : "bg-[var(--surface-muted)] text-[var(--ink-secondary)] hover:bg-[var(--ink-primary)] hover:text-[var(--surface-panel)]"
-                  }`}
-                >
-                  Awal
-                </button>
+                {isPreview30s ? (
+                  <button
+                    type="button"
+                    onClick={() => onJumpToLyricLine(line)}
+                    className={`shrink-0 cursor-pointer rounded px-1.5 py-1 text-[10px] font-medium transition-colors ${
+                      isCurrentlySinging
+                        ? "bg-white/15 text-white"
+                        : "bg-[var(--accent-signal-soft)] text-[var(--accent-signal)] hover:bg-[var(--ink-primary)] hover:text-[var(--surface-panel)]"
+                    }`}
+                  >
+                    {isPlaying ? "Pas di sini" : "Mulai sini"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onSetLineAsExportStart(line)}
+                    aria-label={`Mulai klip dari ${line.text}`}
+                    title="Mulai klip dari sini"
+                    className={`shrink-0 cursor-pointer rounded px-1.5 py-1 text-[10px] font-medium transition-colors ${
+                      isCurrentlySinging
+                        ? "bg-white/15 text-white hover:bg-white/25"
+                        : "bg-[var(--surface-muted)] text-[var(--ink-secondary)] hover:bg-[var(--ink-primary)] hover:text-[var(--surface-panel)]"
+                    }`}
+                  >
+                    Awal
+                  </button>
+                )}
               </div>
             );
           })}

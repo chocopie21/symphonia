@@ -47,10 +47,12 @@ interface PreviewStageProps {
   autoContrastEnabled: boolean;
   audioSourceMode: AudioSourceMode;
   hasUploadedVideo: boolean;
+  hasPreviewAudio: boolean;
   supportsTabAudioCapture: boolean;
   exportProgress: ExportProgress;
   onExportMp4: () => void;
   onExportFastSilent: () => void;
+  onSwitchToPreview30s: () => void;
 }
 
 export function PreviewStage({
@@ -81,10 +83,12 @@ export function PreviewStage({
   autoContrastEnabled,
   audioSourceMode,
   hasUploadedVideo,
+  hasPreviewAudio,
   supportsTabAudioCapture,
   exportProgress,
   onExportMp4,
   onExportFastSilent,
+  onSwitchToPreview30s,
 }: PreviewStageProps) {
   const [isDragOverStage, setIsDragOverStage] = useState(false);
   const [isResizingBox, setIsResizingBox] = useState(false);
@@ -488,12 +492,16 @@ export function PreviewStage({
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>
                   {audioSourceMode === "youtube_full"
-                    ? `Unduh + Audio (${exportDurationSec}d)`
-                    : audioSourceMode === "video_audio" && hasUploadedVideo
-                      ? `Unduh + Audio Video (${exportDurationSec}d)`
-                      : audioSourceMode === "upload_audio"
-                        ? `Unduh + MP3 (${exportDurationSec}d)`
-                        : `Unduh MP4 (${exportDurationSec}d)`}
+                    ? supportsTabAudioCapture
+                      ? `Unduh + Audio (${exportDurationSec}d)`
+                      : `Unduh Tanpa Audio (${exportDurationSec}d)`
+                    : audioSourceMode === "preview_30s"
+                      ? `Unduh MP4 + Audio (${exportDurationSec}d)`
+                      : audioSourceMode === "video_audio" && hasUploadedVideo
+                        ? `Unduh + Audio Video (${exportDurationSec}d)`
+                        : audioSourceMode === "upload_audio"
+                          ? `Unduh + MP3 (${exportDurationSec}d)`
+                          : `Unduh MP4 (${exportDurationSec}d)`}
                 </span>
               </>
             )}
@@ -504,16 +512,27 @@ export function PreviewStage({
               <span>
                 {supportsTabAudioCapture
                   ? 'Aktifkan "Share tab audio" saat popup muncul.'
-                  : "Mode mobile: pakai audio preview lagu (atau unggah MP3)."}
+                  : "Audio YouTube tidak bisa direkam di browser HP."}
               </span>
-              <button
-                type="button"
-                disabled={isExporting}
-                onClick={onExportFastSilent}
-                className="shrink-0 cursor-pointer font-medium text-[var(--ink-secondary)] underline underline-offset-2 hover:text-[var(--ink-primary)] disabled:opacity-45"
-              >
-                Tanpa audio
-              </button>
+              {supportsTabAudioCapture ? (
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={onExportFastSilent}
+                  className="shrink-0 cursor-pointer font-medium text-[var(--ink-secondary)] underline underline-offset-2 hover:text-[var(--ink-primary)] disabled:opacity-45"
+                >
+                  Tanpa audio
+                </button>
+              ) : hasPreviewAudio ? (
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={onSwitchToPreview30s}
+                  className="shrink-0 cursor-pointer font-semibold text-[var(--ink-primary)] underline underline-offset-2 disabled:opacity-45"
+                >
+                  Pakai Audio 30d
+                </button>
+              ) : null}
             </div>
           ) : null}
         </div>
