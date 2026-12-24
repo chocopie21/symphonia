@@ -160,6 +160,102 @@ ${numberedLyrics}`;
   }
 }
 
+interface GatewayTranscriptionSegment {
+  text?: string;
+  startSecond?: number;
+  endSecond?: number;
+  start?: number;
+  end?: number;
+}
+
+async function runVercelGatewaySync(
+  audioBuffer: Buffer,
+  contentType: string,
+  lines: SimpleLyricLine[],
+  token: string,
+): Promise<AutoSyncResponse> {
+  const mediaType = contentType.includes("mp4") ? "audio/mp4" : "audio/mpeg";
+  const res = await fetch("https://ai-gateway.vercel.sh/v4/ai/transcription-model", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "ai-gateway-protocol-version": "0.0.1",
+      "ai-transcription-model-specification-version": "4",
+      "ai-model-id": "openai/whisper-1",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      audio: audioBuffer.toString("base64"),
+      mediaType,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    if (res.status === 403 && errText.includes("customer_verification_required")) {
+      return {
+        synced: false,
+        provider: "vercel",
+        missingApiKey: true,
+        message:
+          "Vercel AI Gateway butuh verifikasi kartu untuk kredit gratis, atau pasang GROQ_API_KEY gratis di Vercel.",
+      };
+    }
+    if (res.status === 402) {
+      return {
+        synced: false,
+        provider: "vercel",
+        missingApiKey: true,
+        message:
+          "Kredit Vercel AI Gateway habis. Pasang GROQ_API_KEY gratis di Vercel Environment Variables.",
+      };
+    }
+    return {
+      synced: false,
+      provider: "vercel",
+      message: `Vercel AI Gateway gagal (${res.status}): ${errText.slice(0, 140)}`,
+    };
+  }
+
+  const data = (await res.json()) as {
+    text?: string;
+    segments?: GatewayTranscriptionSegment[];
+  };
+
+  const normalizedSegments: WhisperSegment[] = (data.segments ?? [])
+    .map((seg) => ({
+      start: Number(seg.startSecond ?? seg.start ?? 0),
+      end: Number(seg.endSecond ?? seg.end ?? 0),
+      text: (seg.text ?? "").trim(),
+    }))
+    .filter((s) => s.text.length > 0);
+
+  // Fallback if provider returned flat text without segments: treat as single segment at t=0
+  const segmentsToAlign: WhisperSegment[] =
+    normalizedSegments.length > 0
+      ? normalizedSegments
+      : data.text?.trim()
+        ? [{ start: 0, end: 30, text: data.text.trim() }]
+        : [];
+
+  const aligned = alignSegmentsToLyrics(segmentsToAlign, lines);
+  if (!aligned) {
+    return {
+      synced: false,
+      provider: "vercel",
+      message: "Vokal tidak cocok otomatis (mungkin instrumental). Tap 'Pas' saat dinyanyikan.",
+    };
+  }
+
+  return {
+    synced: true,
+    offsetSec: aligned.offsetSec,
+    confidence: aligned.confidence,
+    matchedText: aligned.matchedText,
+    provider: "vercel",
+  };
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
@@ -187,8 +283,12 @@ export async function POST(req: NextRequest) {
 
     const groqKey = process.env.GROQ_API_KEY?.trim();
     const geminiKey = process.env.GEMINI_API_KEY?.trim();
+    const vercelGatewayToken =
+      process.env.AI_GATEWAY_API_KEY?.trim() ||
+      req.headers.get("x-vercel-oidc-token")?.trim() ||
+      process.env.VERCEL_OIDC_TOKEN?.trim();
 
-    if (!groqKey && !geminiKey) {
+    if (!groqKey && !geminiKey && !vercelGatewayToken) {
       return NextResponse.json<AutoSyncResponse>({
         synced: false,
         missingApiKey: true,
@@ -211,17 +311,31 @@ export async function POST(req: NextRequest) {
       validUrl.pathname,
     );
 
-    // Prefer Groq Whisper for fast, millisecond-accurate timestamp alignment; fallback to Gemini 2.5 Flash
+    // 1. Prefer Groq Whisper if configured (fast + generous free tier)
     if (groqKey) {
       const groqResult = await runGroqWhisperSync(audioBuffer, contentType, lines, groqKey);
-      if (groqResult.synced || !geminiKey) {
+      if (groqResult.synced || (!geminiKey && !vercelGatewayToken)) {
         return NextResponse.json(groqResult);
       }
     }
 
+    // 2. Fallback to Gemini 2.5 Flash if configured
     if (geminiKey) {
       const geminiResult = await runGeminiAudioSync(audioBuffer, contentType, lines, geminiKey);
-      return NextResponse.json(geminiResult);
+      if (geminiResult.synced || !vercelGatewayToken) {
+        return NextResponse.json(geminiResult);
+      }
+    }
+
+    // 3. Zero-config Vercel AI Gateway via automatic VERCEL_OIDC_TOKEN / AI_GATEWAY_API_KEY
+    if (vercelGatewayToken) {
+      const gatewayResult = await runVercelGatewaySync(
+        audioBuffer,
+        contentType,
+        lines,
+        vercelGatewayToken,
+      );
+      return NextResponse.json(gatewayResult);
     }
 
     return NextResponse.json<AutoSyncResponse>({

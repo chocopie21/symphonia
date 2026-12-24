@@ -15,7 +15,7 @@ export interface AutoSyncResponse {
   offsetSec?: number;
   confidence?: number;
   matchedText?: string;
-  provider?: "groq" | "gemini";
+  provider?: "groq" | "gemini" | "vercel";
   missingApiKey?: boolean;
   message?: string;
 }
@@ -23,7 +23,7 @@ export interface AutoSyncResponse {
 export interface AutoSyncUiState {
   status: "idle" | "syncing" | "synced" | "error" | "missing_key";
   message: string | null;
-  provider?: "groq" | "gemini";
+  provider?: "groq" | "gemini" | "vercel";
   offsetSec?: number;
 }
 
