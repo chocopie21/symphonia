@@ -718,6 +718,14 @@ export function SymphoniaStudio() {
 
   const handleApplyRecommendation = useCallback(
     (rec: ClipRecommendation) => {
+      if (renderInputsRef.current.audioSourceMode === "preview_30s") {
+        setPreviewLyricStartSec(rec.startSec);
+        renderInputsRef.current.previewLyricStartSec = rec.startSec;
+        setExportDurationSec(rec.durationSec);
+        drawFrameAt(playheadRef.current, true);
+        return;
+      }
+
       setExportStartSec(rec.startSec);
       setExportDurationSec(rec.durationSec);
       const targetSongTime = Math.max(
@@ -834,30 +842,22 @@ export function SymphoniaStudio() {
       const recommendedDur = recs.length > 0 ? recs[0].durationSec : 25;
 
       setPreviewLyricStartSec(recommendedStart);
-
-      // Default to zero-popup WYSIWYG 30d preview whenever available (works identically on Desktop & Mobile!)
-      if (track.previewUrl) {
-        setExportStartSec(0);
-        setExportDurationSec(Math.min(30, recommendedDur));
-      } else {
-        setExportStartSec(recommendedStart);
-        setExportDurationSec(recommendedDur);
-      }
-      playheadRef.current = 0;
-      setCurrentTimeSec(0);
+      setExportStartSec(recommendedStart);
+      setExportDurationSec(recommendedDur);
+      playheadRef.current = recommendedStart;
+      setCurrentTimeSec(recommendedStart);
     } else {
       setLyricsNotice("Lirik tidak ditemukan di database. Klik Edit untuk tempel manual.");
     }
     setIsLoadingLyrics(false);
 
-    // 2. Apply audio mode (default to zero-popup 30d preview when available; Full YouTube still 1 click away)
+    // 2. Always prefer Full YouTube audio by default so full-song lyrics & Reff selection are 100% synced immediately
     if (ytRes.status === "fulfilled" && ytRes.value?.found && ytRes.value.candidates.length > 0) {
       setYtCandidates(ytRes.value.candidates);
       setYtCandidateIdx(0);
-      setAudioSourceMode((prev) => {
-        if (prev === "upload_audio" || prev === "video_audio") return prev;
-        return track.previewUrl ? "preview_30s" : "youtube_full";
-      });
+      setAudioSourceMode((prev) =>
+        prev === "upload_audio" || prev === "video_audio" ? prev : "youtube_full",
+      );
     } else {
       setYtCandidates([]);
       setYtCandidateIdx(0);
@@ -1240,9 +1240,15 @@ export function SymphoniaStudio() {
                   onLinesChange={setLines}
                   fullDurationSec={fullDurationSec}
                   exportStartSec={exportStartSec}
-                  onExportStartChange={(sec) =>
-                    setExportStartSec(Math.max(0, Math.min(fullDurationSec - 1, sec)))
-                  }
+                  onExportStartChange={(sec) => {
+                    const clamped = Math.max(0, Math.min(fullDurationSec - 1, sec));
+                    setExportStartSec(clamped);
+                    if (!isPlayingRef.current && audioSourceMode !== "preview_30s") {
+                      playheadRef.current = clamped;
+                      setCurrentTimeSec(clamped);
+                      drawFrameAt(clamped, true);
+                    }
+                  }}
                   exportDurationSec={exportDurationSec}
                   onExportDurationChange={(sec) =>
                     setExportDurationSec(Math.max(5, Math.min(30, sec)))

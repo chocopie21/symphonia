@@ -307,12 +307,14 @@ export function LyricsTab({
         ) : null}
       </div>
 
-      {/* 2. Quick Reff Pills & Duration */}
+      {/* 2. Reff Recommendations + Clip Start & Duration (always visible, clean & compact) */}
       <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
-        {recommendations.length > 0 && !isOffsetSyncedMode ? (
+        {recommendations.length > 0 ? (
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Rekomendasi reff">
             {recommendations.map((rec) => {
-              const active = Math.abs(exportStartSec - rec.startSec) < 1.2;
+              const active = isOffsetSyncedMode
+                ? Math.abs(previewLyricStartSec - rec.startSec) < 1.2
+                : Math.abs(exportStartSec - rec.startSec) < 1.2;
               return (
                 <button
                   key={rec.id}
@@ -334,23 +336,48 @@ export function LyricsTab({
           </div>
         ) : null}
 
-        <div className="flex items-center gap-3">
-          <label htmlFor="export-duration-slider" className="shrink-0 text-xs font-medium text-[var(--ink-secondary)]">
-            Durasi
-          </label>
-          <input
-            id="export-duration-slider"
-            type="range"
-            min={5}
-            max={30}
-            step={1}
-            value={exportDurationSec}
-            onChange={(e) => onExportDurationChange(Number(e.target.value))}
-            className="studio-range flex-1"
-          />
-          <span className="w-8 shrink-0 text-right text-xs font-semibold tabular-nums text-[var(--ink-primary)]">
-            {exportDurationSec}d
-          </span>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <div className="flex justify-between text-[11px]">
+              <label htmlFor="export-start-slider" className="text-[var(--ink-muted)]">
+                Mulai klip
+              </label>
+              <span className="tabular-nums font-semibold text-[var(--ink-primary)]">
+                {formatClock(exportStartSec, true)}
+              </span>
+            </div>
+            <input
+              id="export-start-slider"
+              type="range"
+              min={0}
+              max={Math.max(0, Math.floor(fullDurationSec - 2))}
+              step={0.5}
+              value={Math.min(fullDurationSec, exportStartSec)}
+              onChange={(e) => onExportStartChange(Number(e.target.value))}
+              className="studio-range"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex justify-between text-[11px]">
+              <label htmlFor="export-duration-slider" className="text-[var(--ink-muted)]">
+                Durasi
+              </label>
+              <span className="tabular-nums font-semibold text-[var(--ink-primary)]">
+                {exportDurationSec}d
+              </span>
+            </div>
+            <input
+              id="export-duration-slider"
+              type="range"
+              min={5}
+              max={30}
+              step={1}
+              value={exportDurationSec}
+              onChange={(e) => onExportDurationChange(Number(e.target.value))}
+              className="studio-range"
+            />
+          </div>
         </div>
       </div>
 
@@ -500,21 +527,21 @@ export function LyricsTab({
 
         {advancedOpen ? (
           <div className="mt-3 space-y-3.5 rounded-[var(--radius-md)] bg-[var(--surface-canvas)] p-3">
-            {/* 5-way Audio Source */}
+            {/* 5-way Audio Source (Full first as default) */}
             <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label="Sumber audio">
               {(
                 [
-                  {
-                    id: "preview_30s" as const,
-                    label: "30d",
-                    icon: Headphones,
-                    disabled: !hasPreviewAudio,
-                  },
                   {
                     id: "youtube_full" as const,
                     label: "Full",
                     icon: PlayCircle,
                     disabled: !hasYouTubeFull && !isLoadingYouTube,
+                  },
+                  {
+                    id: "preview_30s" as const,
+                    label: "30d",
+                    icon: Headphones,
+                    disabled: !hasPreviewAudio,
                   },
                   {
                     id: "upload_audio" as const,
@@ -607,28 +634,6 @@ export function LyricsTab({
                 ) : null}
               </div>
             ) : null}
-
-            {/* Start point slider */}
-            <div className="space-y-1">
-              <div className="flex justify-between text-[11px]">
-                <label htmlFor="export-start-slider" className="text-[var(--ink-muted)]">
-                  Mulai klip
-                </label>
-                <span className="tabular-nums font-medium text-[var(--ink-primary)]">
-                  {formatClock(exportStartSec, true)}
-                </span>
-              </div>
-              <input
-                id="export-start-slider"
-                type="range"
-                min={0}
-                max={Math.max(0, Math.floor(fullDurationSec - 2))}
-                step={0.5}
-                value={Math.min(fullDurationSec, exportStartSec)}
-                onChange={(e) => onExportStartChange(Number(e.target.value))}
-                className="studio-range"
-              />
-            </div>
 
             {/* Fine sync nudge */}
             <div className="flex items-center justify-between gap-2">
