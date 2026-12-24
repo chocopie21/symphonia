@@ -17,6 +17,8 @@ import type {
 import type { YouTubeMatchCandidate } from "@/app/api/youtube-match/route";
 import { DEFAULT_DEMO_LYRICS, GRADIENT_PRESETS } from "@/lib/presets";
 import { recommendClipHighlights, type ClipRecommendation } from "@/lib/highlights";
+import { formatClock } from "@/lib/lyrics";
+import type { AutoSyncResponse, AutoSyncUiState } from "@/lib/auto-sync";
 import { DynamicContrastTracker } from "@/lib/contrast";
 import { getCanvasDimensions, renderSymphoniaFrame } from "@/lib/canvas-renderer";
 import { exportSymphoniaVideo } from "@/lib/exporter";
@@ -116,6 +118,10 @@ export function SymphoniaStudio() {
     progress: 0,
     message: "",
   });
+  const [autoSyncState, setAutoSyncState] = useState<AutoSyncUiState>({
+    status: "idle",
+    message: null,
+  });
 
   // Refs for 60fps canvas + YouTube/Audio/Video master clock
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -133,6 +139,8 @@ export function SymphoniaStudio() {
   const ytCandidatesRef = useRef<YouTubeMatchCandidate[]>([]);
   const previewAudioProxyUrlRef = useRef<string | null>(null);
   const loadRequestIdRef = useRef(0);
+  const autoSyncReqIdRef = useRef(0);
+  const autoSyncCacheRef = useRef<Map<string, AutoSyncResponse>>(new Map());
   const startLoopOnlyRef = useRef<() => void>(() => {});
   const stopLoopOnlyRef = useRef<() => void>(() => {});
 
@@ -806,6 +814,104 @@ export function SymphoniaStudio() {
     [drawFrameAt],
   );
 
+  // Auto-Sync AI: align 30-second catalog preview audio to LRCLIB lyric timestamps
+  const runAutoSync30s = useCallback(
+    async (
+      overridePreviewUrl?: string | null,
+      overrideLines?: LyricLine[],
+      force = false,
+    ) => {
+      const targetPreviewUrl = overridePreviewUrl ?? selectedTrack?.previewUrl ?? null;
+      const targetLines = overrideLines ?? renderInputsRef.current.lines;
+      if (!targetPreviewUrl || targetLines.length === 0) return;
+
+      const cacheKey = `${targetPreviewUrl}::${targetLines.length}::${targetLines[0]?.text ?? ""}`;
+      const applySyncResult = (data: AutoSyncResponse) => {
+        if (data.synced && typeof data.offsetSec === "number") {
+          setPreviewLyricStartSec(data.offsetSec);
+          renderInputsRef.current.previewLyricStartSec = data.offsetSec;
+          setSyncTrimSec(0);
+          renderInputsRef.current.syncTrimSec = 0;
+          drawFrameAt(playheadRef.current, true);
+          const providerLabel = data.provider === "gemini" ? "Gemini" : "AI";
+          setAutoSyncState({
+            status: "synced",
+            message: `Sinkron ${providerLabel} · mulai ${formatClock(data.offsetSec, true)}`,
+            provider: data.provider,
+            offsetSec: data.offsetSec,
+          });
+        } else if (data.missingApiKey) {
+          setAutoSyncState({
+            status: "missing_key",
+            message:
+              data.message ??
+              "Tambahkan GROQ_API_KEY atau GEMINI_API_KEY di Vercel untuk Auto-Sync AI.",
+          });
+        } else {
+          setAutoSyncState({
+            status: "error",
+            message:
+              data.message ?? "Belum cocok otomatis. Tap baris lirik saat dinyanyikan.",
+          });
+        }
+      };
+
+      if (!force) {
+        const cached = autoSyncCacheRef.current.get(cacheKey);
+        if (cached) {
+          applySyncResult(cached);
+          return;
+        }
+      }
+
+      const reqId = ++autoSyncReqIdRef.current;
+      setAutoSyncState({
+        status: "syncing",
+        message: "Menyinkronkan audio 30d dengan AI...",
+      });
+
+      try {
+        const res = await fetch("/api/auto-sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            previewUrl: targetPreviewUrl,
+            lines: targetLines.map((l) => ({
+              startSec: l.startSec,
+              endSec: l.endSec,
+              text: l.text,
+            })),
+          }),
+        });
+        const data = (await res.json()) as AutoSyncResponse;
+        if (reqId !== autoSyncReqIdRef.current) return;
+        if (data.synced) {
+          autoSyncCacheRef.current.set(cacheKey, data);
+        }
+        applySyncResult(data);
+      } catch {
+        if (reqId !== autoSyncReqIdRef.current) return;
+        setAutoSyncState({
+          status: "error",
+          message: "Gagal menghubungi layanan Auto-Sync AI.",
+        });
+      }
+    },
+    [drawFrameAt, selectedTrack],
+  );
+
+  const switchToPreview30sMode = useCallback(() => {
+    pausePlayback();
+    setAudioSourceMode("preview_30s");
+    renderInputsRef.current.audioSourceMode = "preview_30s";
+    setExportProgress({ status: "idle", progress: 0, message: "" });
+    setExportStartSec(0);
+    playheadRef.current = 0;
+    setCurrentTimeSec(0);
+    drawFrameAt(0, true);
+    void runAutoSync30s();
+  }, [drawFrameAt, pausePlayback, runAutoSync30s]);
+
   // Cleanup on unmount
   useEffect(() => {
     return () => {
@@ -837,6 +943,8 @@ export function SymphoniaStudio() {
   // Fix #7: Guard with loadRequestIdRef so rapid track switches never overwrite newer selections
   const loadTrackFullAssets = useCallback(async (track: TrackCandidate) => {
     const reqId = ++loadRequestIdRef.current;
+    autoSyncReqIdRef.current++;
+    setAutoSyncState({ status: "idle", message: null });
     setIsLoadingLyrics(true);
     setIsLoadingYouTube(true);
     setLyricsNotice(null);
@@ -887,8 +995,9 @@ export function SymphoniaStudio() {
     if (reqId !== loadRequestIdRef.current) return;
 
     // 1. Apply synced lyrics
+    let fetchedLines: LyricLine[] = [];
     if (lyricsRes.status === "fulfilled" && lyricsRes.value?.found && lyricsRes.value.lines.length > 0) {
-      const fetchedLines = lyricsRes.value.lines;
+      fetchedLines = lyricsRes.value.lines;
       setLines(fetchedLines);
       const recs = recommendClipHighlights(fetchedLines, track.title);
       const recommendedStart =
@@ -915,13 +1024,20 @@ export function SymphoniaStudio() {
     } else {
       setYtCandidates([]);
       setYtCandidateIdx(0);
+      const fallbackToPreview = Boolean(track.previewUrl);
       setAudioSourceMode((prev) => {
         if (prev === "upload_audio" || prev === "video_audio") return prev;
-        return track.previewUrl ? "preview_30s" : "mute";
+        return fallbackToPreview ? "preview_30s" : "mute";
       });
+      if (fallbackToPreview && fetchedLines.length > 0) {
+        setExportStartSec(0);
+        playheadRef.current = 0;
+        setCurrentTimeSec(0);
+        void runAutoSync30s(track.previewUrl, fetchedLines);
+      }
     }
     setIsLoadingYouTube(false);
-  }, []);
+  }, [runAutoSync30s]);
 
   const handleSelectTrack = useCallback(
     (track: TrackCandidate) => {
@@ -1290,7 +1406,7 @@ export function SymphoniaStudio() {
                   onExportStartChange={(sec) => {
                     const clamped = Math.max(0, Math.min(fullDurationSec - 1, sec));
                     setExportStartSec(clamped);
-                    if (!isPlayingRef.current && audioSourceMode !== "preview_30s") {
+                    if (!isPlayingRef.current) {
                       playheadRef.current = clamped;
                       setCurrentTimeSec(clamped);
                       drawFrameAt(clamped, true);
@@ -1313,10 +1429,14 @@ export function SymphoniaStudio() {
                   onApplyRecommendation={handleApplyRecommendation}
                   audioSourceMode={audioSourceMode}
                   onAudioSourceModeChange={(mode) => {
+                    if (mode === "preview_30s") {
+                      switchToPreview30sMode();
+                      return;
+                    }
                     pausePlayback();
                     setAudioSourceMode(mode);
                     setExportProgress({ status: "idle", progress: 0, message: "" });
-                    if (mode === "preview_30s" || mode === "video_audio") {
+                    if (mode === "video_audio") {
                       setExportStartSec(0);
                       playheadRef.current = 0;
                       setCurrentTimeSec(0);
@@ -1394,14 +1514,9 @@ export function SymphoniaStudio() {
               hasYouTubeTrack={Boolean(activeYtCandidate?.videoId)}
               youtubeTitle={activeYtCandidate?.title ?? null}
               exportProgress={exportProgress}
-              onSwitchToPreview30s={() => {
-                pausePlayback();
-                setAudioSourceMode("preview_30s");
-                setExportProgress({ status: "idle", progress: 0, message: "" });
-                setExportStartSec(0);
-                playheadRef.current = 0;
-                setCurrentTimeSec(0);
-              }}
+              autoSyncState={autoSyncState}
+              onRunAutoSync={() => void runAutoSync30s(undefined, undefined, true)}
+              onSwitchToPreview30s={switchToPreview30sMode}
             />
           </div>
         </div>

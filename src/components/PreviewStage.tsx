@@ -7,11 +7,13 @@ import {
   Pause,
   Play,
   Repeat,
+  Sparkles,
   Upload,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import type { AudioSourceMode, ExportProgress } from "@/types/symphonia";
+import type { AutoSyncUiState } from "@/lib/auto-sync";
 import { formatClock } from "@/lib/lyrics";
 
 interface PreviewStageProps {
@@ -41,6 +43,8 @@ interface PreviewStageProps {
   hasYouTubeTrack: boolean;
   youtubeTitle: string | null;
   exportProgress: ExportProgress;
+  autoSyncState: AutoSyncUiState;
+  onRunAutoSync: () => void;
   onSwitchToPreview30s: () => void;
 }
 
@@ -71,6 +75,8 @@ export function PreviewStage({
   hasYouTubeTrack,
   youtubeTitle,
   exportProgress,
+  autoSyncState,
+  onRunAutoSync,
   onSwitchToPreview30s,
 }: PreviewStageProps) {
   const [isDragOverStage, setIsDragOverStage] = useState(false);
@@ -348,6 +354,46 @@ export function PreviewStage({
           )}
         </button>
       </div>
+
+      {/* Compact Auto-Sync AI status bar in 30d mode (immediately visible on mobile without scrolling) */}
+      {audioSourceMode === "preview_30s" && hasPreviewAudio ? (
+        <div className="flex items-center justify-between gap-2.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-3 py-2 text-xs">
+          <div className="flex min-w-0 items-center gap-2">
+            {autoSyncState.status === "syncing" ? (
+              <Loader2
+                className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--ink-primary)]"
+                aria-hidden="true"
+              />
+            ) : (
+              <Sparkles
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  autoSyncState.status === "synced"
+                    ? "text-[var(--accent-signal)]"
+                    : "text-[var(--ink-muted)]"
+                }`}
+                aria-hidden="true"
+              />
+            )}
+            <span
+              className={`leading-snug ${
+                autoSyncState.status === "synced"
+                  ? "font-medium text-[var(--accent-signal)]"
+                  : "text-[var(--ink-secondary)]"
+              }`}
+            >
+              {autoSyncState.message ?? "Audio 30d siap — jalankan Auto-Sync AI."}
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={autoSyncState.status === "syncing"}
+            onClick={onRunAutoSync}
+            className="inline-flex min-h-[28px] shrink-0 cursor-pointer items-center gap-1 rounded-md bg-[var(--ink-primary)] px-2.5 text-[11px] font-medium text-[var(--surface-panel)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            {autoSyncState.status === "syncing" ? "Sync..." : "Sync AI"}
+          </button>
+        </div>
+      ) : null}
 
       {/* In-viewport compact YouTube player dock (required by mobile Chrome & iOS Safari to unlock audio) */}
       <div
