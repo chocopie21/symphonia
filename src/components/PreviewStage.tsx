@@ -37,6 +37,9 @@ interface PreviewStageProps {
   onToggleMute: () => void;
   audioSourceMode: AudioSourceMode;
   hasPreviewAudio: boolean;
+  ytMountRef: RefObject<HTMLDivElement | null>;
+  hasYouTubeTrack: boolean;
+  youtubeTitle: string | null;
   exportProgress: ExportProgress;
   onSwitchToPreview30s: () => void;
 }
@@ -64,6 +67,9 @@ export function PreviewStage({
   onToggleMute,
   audioSourceMode,
   hasPreviewAudio,
+  ytMountRef,
+  hasYouTubeTrack,
+  youtubeTitle,
   exportProgress,
   onSwitchToPreview30s,
 }: PreviewStageProps) {
@@ -343,18 +349,34 @@ export function PreviewStage({
         </button>
       </div>
 
-      {audioSourceMode === "youtube_full" && hasPreviewAudio ? (
-        <div className="flex items-center justify-between px-1 text-[11px] text-[var(--ink-muted)]">
-          <span>Mode Full diekspor tanpa audio.</span>
-          <button
-            type="button"
-            onClick={onSwitchToPreview30s}
-            className="cursor-pointer font-medium text-[var(--ink-primary)] underline underline-offset-2"
-          >
-            Pakai Audio 30d
-          </button>
+      {/* In-viewport compact YouTube player dock (required by mobile Chrome & iOS Safari to unlock audio) */}
+      <div
+        className={`items-center gap-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-2.5 ${
+          audioSourceMode === "youtube_full" && hasYouTubeTrack ? "flex" : "hidden"
+        }`}
+      >
+        <div
+          ref={ytMountRef}
+          className="h-[112px] w-[200px] shrink-0 overflow-hidden rounded-[8px] bg-black"
+        />
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <p className="line-clamp-2 text-xs font-medium text-[var(--ink-primary)]">
+            {youtubeTitle ?? "Audio YouTube"}
+          </p>
+          <p className="text-[11px] leading-snug text-[var(--ink-muted)]">
+            Di HP, tap tombol play di video mini ini sekali jika suara belum keluar.
+          </p>
+          {hasPreviewAudio ? (
+            <button
+              type="button"
+              onClick={onSwitchToPreview30s}
+              className="cursor-pointer text-[11px] font-medium text-[var(--ink-primary)] underline underline-offset-2"
+            >
+              Pindah ke Audio 30d (untuk MP4 ber-audio)
+            </button>
+          ) : null}
         </div>
-      ) : null}
+      </div>
     </div>
   );
 }

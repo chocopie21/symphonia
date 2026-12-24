@@ -133,6 +133,8 @@ export function SymphoniaStudio() {
   const ytCandidatesRef = useRef<YouTubeMatchCandidate[]>([]);
   const previewAudioProxyUrlRef = useRef<string | null>(null);
   const loadRequestIdRef = useRef(0);
+  const startLoopOnlyRef = useRef<() => void>(() => {});
+  const stopLoopOnlyRef = useRef<() => void>(() => {});
 
   const playheadRef = useRef(3.4);
   const isPlayingRef = useRef(false);
@@ -338,14 +340,16 @@ export function SymphoniaStudio() {
 
       ytPlayerRef.current = new YT.Player(innerDiv, {
         width: 200,
-        height: 200,
+        height: 112,
         videoId,
         playerVars: {
           playsinline: 1,
-          controls: 0,
+          controls: 1,
           disablekb: 1,
           fs: 0,
           rel: 0,
+          modestbranding: 1,
+          start: Math.floor(playheadRef.current),
           origin: window.location.origin,
         },
         events: {
@@ -359,12 +363,11 @@ export function SymphoniaStudio() {
               setYtActualDuration(dur);
             }
             if (isPlayingRef.current && renderInputsRef.current.audioSourceMode === "youtube_full") {
-              e.target.seekTo(playheadRef.current, true);
-              e.target.playVideo();
+              e.target.loadVideoById({ videoId, startSeconds: playheadRef.current });
             }
           },
           onStateChange: (e) => {
-            // 1 = PLAYING, 3 = BUFFERING
+            // 1 = PLAYING, 2 = PAUSED, 3 = BUFFERING
             if (e.data === 3) {
               setIsBuffering(true);
             } else {
@@ -374,6 +377,25 @@ export function SymphoniaStudio() {
               const dur = e.target.getDuration();
               if (Number.isFinite(dur) && dur > 10) {
                 setYtActualDuration(dur);
+              }
+              // Two-way sync: if user taps Play directly on the mobile mini YouTube player, start lyric sync loop!
+              if (
+                renderInputsRef.current.audioSourceMode === "youtube_full" &&
+                !isPlayingRef.current
+              ) {
+                const liveT = e.target.getCurrentTime();
+                if (Number.isFinite(liveT)) {
+                  playheadRef.current = liveT;
+                  ytClockRef.current.reset(liveT);
+                }
+                startLoopOnlyRef.current();
+              }
+            } else if (e.data === 2) {
+              if (
+                renderInputsRef.current.audioSourceMode === "youtube_full" &&
+                isPlayingRef.current
+              ) {
+                stopLoopOnlyRef.current();
               }
             }
           },
@@ -471,17 +493,36 @@ export function SymphoniaStudio() {
   const syncMediaToSongTime = useCallback((songTimeSec: number, shouldPlay: boolean) => {
     const inputs = renderInputsRef.current;
 
-    // 1. YouTube Full-Song Player
+    // 1. YouTube Full-Song Player (Mobile-safe: use loadVideoById/cueVideoById when UNSTARTED/CUED instead of seekTo-before-play)
     if (ytPlayerRef.current && ytReadyRef.current) {
       if (inputs.audioSourceMode === "youtube_full" && activeYtCandidate?.videoId) {
         if (inputs.isMuted) ytPlayerRef.current.mute();
         else ytPlayerRef.current.unMute();
         ytClockRef.current.reset(songTimeSec);
-        ytPlayerRef.current.seekTo(songTimeSec, true);
+
+        const state = ytPlayerRef.current.getPlayerState();
+        const isUnstartedOrCued = state === -1 || state === 5;
+
         if (shouldPlay) {
-          ytPlayerRef.current.playVideo();
+          if (isUnstartedOrCued) {
+            ytPlayerRef.current.loadVideoById({
+              videoId: activeYtCandidate.videoId,
+              startSeconds: songTimeSec,
+            });
+          } else {
+            ytPlayerRef.current.seekTo(songTimeSec, true);
+            ytPlayerRef.current.playVideo();
+          }
         } else {
-          ytPlayerRef.current.pauseVideo();
+          if (isUnstartedOrCued) {
+            ytPlayerRef.current.cueVideoById({
+              videoId: activeYtCandidate.videoId,
+              startSeconds: songTimeSec,
+            });
+          } else {
+            ytPlayerRef.current.pauseVideo();
+            ytPlayerRef.current.seekTo(songTimeSec, true);
+          }
         }
       } else {
         ytPlayerRef.current.pauseVideo();
@@ -549,24 +590,13 @@ export function SymphoniaStudio() {
     } else if (video) {
       video.pause();
     }
-  }, [activeLocalAudioUrl, activeYtCandidate?.videoId]);
+  }, [activeLocalAudioUrl, activeYtCandidate]);
 
-  const startPlayback = useCallback(() => {
-    const inputs = renderInputsRef.current;
-    const minBound = inputs.loopExportOnly ? inputs.exportStartSec : 0;
-    const maxBound = inputs.loopExportOnly
-      ? Math.min(inputs.fullDurationSec, inputs.exportStartSec + inputs.exportDurationSec)
-      : inputs.fullDurationSec;
-
-    if (playheadRef.current < minBound || playheadRef.current >= maxBound - 0.1) {
-      playheadRef.current = minBound;
-      setCurrentTimeSec(minBound);
-    }
-
+  const runAnimationLoop = useCallback(() => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     isPlayingRef.current = true;
     setIsPlaying(true);
     lastFrameWallRef.current = performance.now();
-    syncMediaToSongTime(playheadRef.current, true);
 
     const loop = (now: number) => {
       if (!isPlayingRef.current) return;
@@ -591,7 +621,6 @@ export function SymphoniaStudio() {
             syncMediaToSongTime(minT, true);
           }
         } else if (state === 0) {
-          // Track ended — loop cleanly
           nextTime = minT;
           syncMediaToSongTime(minT, true);
         }
@@ -613,7 +642,6 @@ export function SymphoniaStudio() {
         cur.background.mode === "video" &&
         cur.background.videoUrl
       ) {
-        // Fix #6: Master clock directly from videoTrimStart -> 0..trimLen without random jumps
         const video = videoElRef.current;
         if (!video.paused && video.readyState >= 2) {
           nextTime = Math.max(0, video.currentTime - cur.background.videoTrimStart);
@@ -627,7 +655,6 @@ export function SymphoniaStudio() {
           }
         }
       } else {
-        // Silent playback
         nextTime = playheadRef.current + dt;
         if (nextTime >= maxT) {
           nextTime = minT;
@@ -635,7 +662,6 @@ export function SymphoniaStudio() {
         }
       }
 
-      // Loop background video inside its trim bounds if audio is master clock
       const video = videoElRef.current;
       if (
         cur.audioSourceMode !== "video_audio" &&
@@ -660,6 +686,34 @@ export function SymphoniaStudio() {
 
     rafRef.current = requestAnimationFrame(loop);
   }, [drawFrameAt, syncMediaToSongTime]);
+
+  useEffect(() => {
+    startLoopOnlyRef.current = runAnimationLoop;
+    stopLoopOnlyRef.current = () => {
+      isPlayingRef.current = false;
+      setIsPlaying(false);
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [runAnimationLoop]);
+
+  const startPlayback = useCallback(() => {
+    const inputs = renderInputsRef.current;
+    const minBound = inputs.loopExportOnly ? inputs.exportStartSec : 0;
+    const maxBound = inputs.loopExportOnly
+      ? Math.min(inputs.fullDurationSec, inputs.exportStartSec + inputs.exportDurationSec)
+      : inputs.fullDurationSec;
+
+    if (playheadRef.current < minBound || playheadRef.current >= maxBound - 0.1) {
+      playheadRef.current = minBound;
+      setCurrentTimeSec(minBound);
+    }
+
+    syncMediaToSongTime(playheadRef.current, true);
+    runAnimationLoop();
+  }, [runAnimationLoop, syncMediaToSongTime]);
 
   const handleTogglePlay = useCallback(() => {
     if (isPlayingRef.current) {
@@ -1101,13 +1155,6 @@ export function SymphoniaStudio() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--surface-canvas)]">
-      {/* Offscreen YouTube Full-Song Audio Player (kept tiny & pointer-events-none so browser permits playback) */}
-      <div
-        ref={ytMountRef}
-        aria-hidden="true"
-        className="pointer-events-none fixed -left-[9999px] top-0 h-[200px] w-[200px] opacity-0"
-      />
-
       {/* Hidden local media elements backing Canvas playback */}
       <audio
         ref={audioElRef}
@@ -1343,6 +1390,9 @@ export function SymphoniaStudio() {
               onToggleMute={() => setIsMuted((prev) => !prev)}
               audioSourceMode={audioSourceMode}
               hasPreviewAudio={Boolean(previewAudioProxyUrl)}
+              ytMountRef={ytMountRef}
+              hasYouTubeTrack={Boolean(activeYtCandidate?.videoId)}
+              youtubeTitle={activeYtCandidate?.title ?? null}
               exportProgress={exportProgress}
               onSwitchToPreview30s={() => {
                 pausePlayback();
