@@ -45,7 +45,6 @@ export function SymphoniaStudio() {
   const [selectedTrack, setSelectedTrack] = useState<TrackCandidate | null>(null);
 
   const [isLoadingLyrics, setIsLoadingLyrics] = useState(false);
-  const [lyricsSynced, setLyricsSynced] = useState(true);
   const [lyricsNotice, setLyricsNotice] = useState<string | null>(null);
   const [lines, setLines] = useState<LyricLine[]>(DEFAULT_DEMO_LYRICS);
 
@@ -670,16 +669,6 @@ export function SymphoniaStudio() {
     }
   }, [pausePlayback, startPlayback]);
 
-  const handleRestart = useCallback(() => {
-    const startPoint = renderInputsRef.current.loopExportOnly
-      ? renderInputsRef.current.exportStartSec
-      : 0;
-    playheadRef.current = startPoint;
-    setCurrentTimeSec(startPoint);
-    syncMediaToSongTime(startPoint, isPlayingRef.current);
-    drawFrameAt(startPoint, true);
-  }, [drawFrameAt, syncMediaToSongTime]);
-
   const handleSeek = useCallback(
     (sec: number) => {
       const clamped = Math.max(0, Math.min(renderInputsRef.current.fullDurationSec, sec));
@@ -742,10 +731,6 @@ export function SymphoniaStudio() {
     },
     [drawFrameAt, syncMediaToSongTime],
   );
-
-  const handleSetExportStartHere = useCallback(() => {
-    setExportStartSec(Number(Math.max(0, playheadRef.current).toFixed(1)));
-  }, []);
 
   const handleNudgeSyncTrim = useCallback(
     (deltaSec: number) => {
@@ -843,7 +828,6 @@ export function SymphoniaStudio() {
     if (lyricsRes.status === "fulfilled" && lyricsRes.value?.found && lyricsRes.value.lines.length > 0) {
       const fetchedLines = lyricsRes.value.lines;
       setLines(fetchedLines);
-      setLyricsSynced(lyricsRes.value.synced);
       const recs = recommendClipHighlights(fetchedLines, track.title);
       const recommendedStart =
         recs.length > 0 ? recs[0].startSec : Number(fetchedLines[0].startSec.toFixed(1));
@@ -862,7 +846,6 @@ export function SymphoniaStudio() {
       playheadRef.current = 0;
       setCurrentTimeSec(0);
     } else {
-      setLyricsSynced(false);
       setLyricsNotice("Lirik tidak ditemukan di database. Klik Edit untuk tempel manual.");
     }
     setIsLoadingLyrics(false);
@@ -1144,20 +1127,18 @@ export function SymphoniaStudio() {
         className="hidden"
       />
 
-      {/* Minimalist Studio Header */}
+      {/* Minimalist Studio Header — Single Primary Download CTA */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--surface-panel)]/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-[1260px] items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-3.5 min-w-0">
             <SymphoniaLogo />
             {selectedTrack ? (
-              <div className="hidden items-center gap-1.5 border-l border-[var(--border-subtle)] pl-3.5 md:flex min-w-0">
-                <span className="truncate text-sm font-medium text-[var(--ink-primary)]">
+              <span className="hidden truncate border-l border-[var(--border-subtle)] pl-3.5 text-sm text-[var(--ink-muted)] md:inline">
+                <strong className="font-medium text-[var(--ink-primary)]">
                   {selectedTrack.title}
-                </span>
-                <span className="truncate text-sm text-[var(--ink-muted)]">
-                  — {selectedTrack.artist}
-                </span>
-              </div>
+                </strong>{" "}
+                — {selectedTrack.artist}
+              </span>
             ) : null}
           </div>
 
@@ -1165,7 +1146,7 @@ export function SymphoniaStudio() {
             type="button"
             disabled={isExporting}
             onClick={handleExportMp4}
-            className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] bg-[var(--ink-primary)] px-3.5 text-xs font-medium text-[var(--surface-panel)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55 sm:text-sm"
+            className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-full bg-[var(--ink-primary)] px-4 text-xs font-semibold text-[var(--surface-panel)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55 sm:text-sm"
           >
             {isExporting ? (
               <>
@@ -1175,7 +1156,13 @@ export function SymphoniaStudio() {
             ) : (
               <>
                 <Download className="h-4 w-4" aria-hidden="true" />
-                <span>Unduh ({exportDurationSec}d)</span>
+                <span>
+                  {audioSourceMode === "preview_30s" ||
+                  audioSourceMode === "upload_audio" ||
+                  audioSourceMode === "video_audio"
+                    ? `Unduh MP4 + Audio (${exportDurationSec}d)`
+                    : `Unduh MP4 (${exportDurationSec}d)`}
+                </span>
               </>
             )}
           </button>
@@ -1185,9 +1172,9 @@ export function SymphoniaStudio() {
       {/* Main Studio Workspace */}
       <main
         id="studio-main"
-        className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-4 py-5 sm:px-6"
+        className="mx-auto flex w-full max-w-[1260px] flex-1 flex-col px-4 py-5 sm:px-6"
       >
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,460px)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,410px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,430px)_minmax(0,1fr)]">
           {/* Left Panel: Editor Controls */}
           <div className="order-2 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] lg:order-1">
             <nav
@@ -1197,9 +1184,9 @@ export function SymphoniaStudio() {
             >
               {(
                 [
-                  { id: "lyrics" as const, label: "Lirik", icon: Music2 },
+                  { id: "lyrics" as const, label: "Lagu", icon: Music2 },
                   { id: "background" as const, label: "Latar", icon: ImageIcon },
-                  { id: "typography" as const, label: "Teks", icon: Type },
+                  { id: "typography" as const, label: "Gaya", icon: Type },
                 ] as const
               ).map((tab) => {
                 const Icon = tab.icon;
@@ -1248,7 +1235,6 @@ export function SymphoniaStudio() {
                   youtubeTitle={activeYtCandidate?.title ?? null}
                   youtubeCandidateCount={ytCandidates.length}
                   onCycleYouTubeCandidate={handleCycleYouTubeCandidate}
-                  lyricsSynced={lyricsSynced}
                   lyricsNotice={lyricsNotice}
                   lines={lines}
                   onLinesChange={setLines}
@@ -1340,28 +1326,22 @@ export function SymphoniaStudio() {
               isPlaying={isPlaying}
               isBuffering={isBuffering}
               onTogglePlay={handleTogglePlay}
-              onRestart={handleRestart}
               currentTimeSec={currentTimeSec}
               fullDurationSec={fullDurationSec}
               exportStartSec={exportStartSec}
               exportDurationSec={exportDurationSec}
               loopExportOnly={loopExportOnly}
               onToggleLoopExportOnly={() => setLoopExportOnly((prev) => !prev)}
-              onSetExportStartHere={handleSetExportStartHere}
               onSeek={handleSeek}
               isMuted={isMuted}
               onToggleMute={() => setIsMuted((prev) => !prev)}
-              detectedTextColor={contrastReadout.textColor}
-              detectedIsLightBg={contrastReadout.isLightBg}
-              autoContrastEnabled={typography.autoContrast}
               audioSourceMode={audioSourceMode}
-              hasUploadedVideo={Boolean(background.videoUrl)}
               hasPreviewAudio={Boolean(previewAudioProxyUrl)}
               exportProgress={exportProgress}
-              onExportMp4={handleExportMp4}
               onSwitchToPreview30s={() => {
                 pausePlayback();
                 setAudioSourceMode("preview_30s");
+                setExportProgress({ status: "idle", progress: 0, message: "" });
                 setExportStartSec(0);
                 playheadRef.current = 0;
                 setCurrentTimeSec(0);
