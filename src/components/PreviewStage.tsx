@@ -164,14 +164,14 @@ export function PreviewStage({
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      {/* Pure Gallery Canvas Surface (Drag & Drop + Corner Resize) */}
+    <div className="flex flex-col gap-2 lg:gap-3">
+      {/* Pure Gallery Canvas Surface (Compact sticky on mobile, full gallery on desktop) */}
       <div
         onDragEnter={handleStageDragEnter}
         onDragOver={handleStageDragOver}
         onDragLeave={handleStageDragLeave}
         onDrop={handleStageDrop}
-        className={`relative flex min-h-[340px] items-center justify-center rounded-[var(--radius-lg)] border p-5 transition-colors sm:min-h-[500px] sm:p-7 ${
+        className={`relative flex h-[30vh] min-h-[195px] max-h-[255px] items-center justify-center rounded-[var(--radius-lg)] border p-2.5 transition-colors sm:h-[34vh] sm:max-h-[300px] sm:p-4 lg:h-[500px] lg:max-h-[60vh] lg:min-h-[460px] lg:p-7 ${
           isDragOverStage
             ? "border-dashed border-[var(--accent-signal)] bg-[var(--accent-signal-soft)]"
             : "border-[var(--border-subtle)] bg-[var(--surface-muted)]"
@@ -183,7 +183,7 @@ export function PreviewStage({
           onClick={onToggleSquareGuide}
           aria-pressed={showSquareGuide}
           title="Tarik sudut untuk ubah ukuran kotak 1:1"
-          className={`absolute right-3 top-3 z-10 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium transition-colors ${
+          className={`absolute right-2.5 top-2.5 z-10 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium transition-colors lg:right-3 lg:top-3 ${
             showSquareGuide
               ? "bg-[var(--ink-primary)] text-[var(--surface-panel)]"
               : "bg-[var(--surface-panel)]/90 text-[var(--ink-secondary)] ring-1 ring-[var(--border-subtle)] hover:text-[var(--ink-primary)]"
@@ -198,10 +198,10 @@ export function PreviewStage({
           className="relative overflow-hidden rounded-[var(--radius-md)] shadow-[0_18px_44px_-18px_rgba(20,20,19,0.24)] ring-1 ring-black/10"
           style={{
             aspectRatio: aspectRatioCss,
-            height: isPortrait ? "min(56vh, 460px)" : "auto",
+            height: isPortrait ? "100%" : "auto",
             width: isPortrait ? "auto" : "min(100%, 540px)",
             maxWidth: "100%",
-            maxHeight: "56vh",
+            maxHeight: "100%",
           }}
         >
           <canvas
@@ -280,12 +280,12 @@ export function PreviewStage({
       ) : null}
 
       {/* Sleek Single-Row Transport Bar */}
-      <div className="flex items-center gap-2.5 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-3.5 py-2.5">
+      <div className="flex items-center gap-2 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-3 py-2 lg:gap-2.5 lg:px-3.5 lg:py-2.5">
         <button
           type="button"
           onClick={onTogglePlay}
           aria-label={isPlaying ? "Jeda" : "Putar"}
-          className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--ink-primary)] text-[var(--surface-panel)] transition-opacity hover:opacity-90"
+          className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--ink-primary)] text-[var(--surface-panel)] transition-opacity hover:opacity-90 lg:h-10 lg:w-10"
         >
           {isBuffering ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -355,10 +355,10 @@ export function PreviewStage({
         </button>
       </div>
 
-      {/* Compact Auto-Sync AI status bar in 30d mode (immediately visible on mobile without scrolling) */}
+      {/* Compact Auto-Sync AI status bar in 30d mode (always visible right under player) */}
       {audioSourceMode === "preview_30s" && hasPreviewAudio ? (
-        <div className="flex items-center justify-between gap-2.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-3 py-2 text-xs">
-          <div className="flex min-w-0 items-center gap-2">
+        <div className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-3 py-1.5 text-[11px] lg:py-2 lg:text-xs">
+          <div className="flex min-w-0 items-center gap-1.5">
             {autoSyncState.status === "syncing" ? (
               <Loader2
                 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--ink-primary)]"
@@ -381,23 +381,23 @@ export function PreviewStage({
                   : "text-[var(--ink-secondary)]"
               }`}
             >
-              {autoSyncState.message ?? "Audio 30d siap — jalankan Auto-Sync AI."}
+              {autoSyncState.message ?? "Audio 30d siap — Auto-Sync AI aktif."}
             </span>
           </div>
           <button
             type="button"
             disabled={autoSyncState.status === "syncing"}
             onClick={onRunAutoSync}
-            className="inline-flex min-h-[28px] shrink-0 cursor-pointer items-center gap-1 rounded-md bg-[var(--ink-primary)] px-2.5 text-[11px] font-medium text-[var(--surface-panel)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex min-h-[26px] shrink-0 cursor-pointer items-center gap-1 rounded-md bg-[var(--ink-primary)] px-2 text-[11px] font-medium text-[var(--surface-panel)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
           >
             {autoSyncState.status === "syncing" ? "Sync..." : "Sync AI"}
           </button>
         </div>
       ) : null}
 
-      {/* In-viewport compact YouTube player dock (required by mobile Chrome & iOS Safari to unlock audio) */}
+      {/* In-viewport compact YouTube player dock (only shown when user switches to YouTube Full mode) */}
       <div
-        className={`items-center gap-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-2.5 ${
+        className={`flex-col items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-2.5 sm:flex-row sm:items-center ${
           audioSourceMode === "youtube_full" && hasYouTubeTrack ? "flex" : "hidden"
         }`}
       >

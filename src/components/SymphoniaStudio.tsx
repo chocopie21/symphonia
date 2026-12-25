@@ -16,7 +16,11 @@ import type {
 } from "@/types/symphonia";
 import type { YouTubeMatchCandidate } from "@/app/api/youtube-match/route";
 import { DEFAULT_DEMO_LYRICS, GRADIENT_PRESETS } from "@/lib/presets";
-import { recommendClipHighlights, type ClipRecommendation } from "@/lib/highlights";
+import {
+  recommendClipHighlights,
+  recommendPreviewWindowHighlights,
+  type ClipRecommendation,
+} from "@/lib/highlights";
 import { formatClock } from "@/lib/lyrics";
 import type { AutoSyncResponse, AutoSyncUiState } from "@/lib/auto-sync";
 import { DynamicContrastTracker } from "@/lib/contrast";
@@ -122,6 +126,7 @@ export function SymphoniaStudio() {
     status: "idle",
     message: null,
   });
+  const [manualSyncArmed, setManualSyncArmed] = useState(false);
 
   // Refs for 60fps canvas + YouTube/Audio/Video master clock
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -159,8 +164,13 @@ export function SymphoniaStudio() {
 
   const previewAudioProxyUrl = useMemo(() => {
     if (!selectedTrack?.previewUrl) return null;
-    return `/api/audio-proxy?url=${encodeURIComponent(selectedTrack.previewUrl)}`;
-  }, [selectedTrack?.previewUrl]);
+    const params = new URLSearchParams({
+      url: selectedTrack.previewUrl,
+      track: selectedTrack.title,
+      artist: selectedTrack.artist,
+    });
+    return `/api/audio-proxy?${params.toString()}`;
+  }, [selectedTrack]);
 
   useEffect(() => {
     previewAudioProxyUrlRef.current = previewAudioProxyUrl;
@@ -172,10 +182,12 @@ export function SymphoniaStudio() {
     return null;
   }, [audioSourceMode, previewAudioProxyUrl, uploadedAudioUrl]);
 
-  const clipRecommendations = useMemo(
-    () => recommendClipHighlights(lines, selectedTrack?.title),
-    [lines, selectedTrack?.title],
-  );
+  const clipRecommendations = useMemo(() => {
+    if (audioSourceMode === "preview_30s") {
+      return recommendPreviewWindowHighlights(lines, previewLyricStartSec, 30);
+    }
+    return recommendClipHighlights(lines, selectedTrack?.title);
+  }, [audioSourceMode, lines, previewLyricStartSec, selectedTrack]);
 
   // Compute timeline duration: 30s in preview_30s, trimmed video length in video_audio, full song otherwise
   const fullDurationSec = useMemo(() => {
@@ -745,7 +757,12 @@ export function SymphoniaStudio() {
   const handleJumpToLyricLine = useCallback(
     (line: LyricLine) => {
       const inputs = renderInputsRef.current;
-      if (inputs.audioSourceMode === "preview_30s" || inputs.audioSourceMode === "video_audio") {
+
+      // Manual calibration mode (when user explicitly arms manual sync, or in video_audio mode while playing)
+      if (
+        (inputs.audioSourceMode === "preview_30s" && manualSyncArmed) ||
+        inputs.audioSourceMode === "video_audio"
+      ) {
         if (isPlayingRef.current) {
           const syncedStart = Math.max(
             0,
@@ -753,14 +770,43 @@ export function SymphoniaStudio() {
           );
           setPreviewLyricStartSec(syncedStart);
           renderInputsRef.current.previewLyricStartSec = syncedStart;
+          if (inputs.audioSourceMode === "preview_30s") {
+            setManualSyncArmed(false);
+            setAutoSyncState({
+              status: "synced",
+              message: `Sinkron manual · mulai ${formatClock(syncedStart, true)}`,
+              offsetSec: syncedStart,
+            });
+          }
           drawFrameAt(playheadRef.current, true);
         } else {
           const nextStart = Number(line.startSec.toFixed(2));
           setPreviewLyricStartSec(nextStart);
           renderInputsRef.current.previewLyricStartSec = nextStart;
+          if (inputs.audioSourceMode === "preview_30s") {
+            setManualSyncArmed(false);
+            setAutoSyncState({
+              status: "synced",
+              message: `Sinkron manual · mulai ${formatClock(nextStart, true)}`,
+              offsetSec: nextStart,
+            });
+          }
           playheadRef.current = 0;
           setCurrentTimeSec(0);
           drawFrameAt(0, true);
+        }
+        return;
+      }
+
+      // In AI-synced 30d mode, tapping any line inside the 30s audio window seeks directly to that exact line!
+      if (inputs.audioSourceMode === "preview_30s") {
+        const relSec = line.startSec - inputs.previewLyricStartSec - inputs.syncTrimSec;
+        if (relSec >= -0.6 && relSec < 29.8) {
+          const target = Math.max(0, Math.min(29.5, Number(relSec.toFixed(2))));
+          playheadRef.current = target;
+          setCurrentTimeSec(target);
+          syncMediaToSongTime(target, isPlayingRef.current);
+          drawFrameAt(target, true);
         }
         return;
       }
@@ -771,20 +817,47 @@ export function SymphoniaStudio() {
       syncMediaToSongTime(targetSongTime, isPlayingRef.current);
       drawFrameAt(targetSongTime, true);
     },
-    [drawFrameAt, syncMediaToSongTime],
+    [drawFrameAt, manualSyncArmed, syncMediaToSongTime],
   );
 
-  const handleSetLineAsExportStart = useCallback((line: LyricLine) => {
-    setExportStartSec(Number(Math.max(0, line.startSec).toFixed(1)));
-  }, []);
+  const handleSetLineAsExportStart = useCallback(
+    (line: LyricLine) => {
+      const inputs = renderInputsRef.current;
+      if (inputs.audioSourceMode === "preview_30s") {
+        const relSec = Math.max(
+          0,
+          Math.min(25, Number((line.startSec - inputs.previewLyricStartSec).toFixed(1))),
+        );
+        setExportStartSec(relSec);
+        const maxDur = Math.max(5, Math.floor(30 - relSec));
+        setExportDurationSec((prev) => Math.min(prev, maxDur));
+        playheadRef.current = relSec;
+        setCurrentTimeSec(relSec);
+        syncMediaToSongTime(relSec, isPlayingRef.current);
+        drawFrameAt(relSec, true);
+        return;
+      }
+      const startSec = Number(Math.max(0, line.startSec).toFixed(1));
+      setExportStartSec(startSec);
+      if (!isPlayingRef.current) {
+        playheadRef.current = startSec;
+        setCurrentTimeSec(startSec);
+        drawFrameAt(startSec, true);
+      }
+    },
+    [drawFrameAt, syncMediaToSongTime],
+  );
 
   const handleApplyRecommendation = useCallback(
     (rec: ClipRecommendation) => {
       if (renderInputsRef.current.audioSourceMode === "preview_30s") {
-        setPreviewLyricStartSec(rec.startSec);
-        renderInputsRef.current.previewLyricStartSec = rec.startSec;
+        // In 30d mode, rec.startSec is already relative to the 30s audio (0..25s) — never overwrite previewLyricStartSec!
+        setExportStartSec(rec.startSec);
         setExportDurationSec(rec.durationSec);
-        drawFrameAt(playheadRef.current, true);
+        playheadRef.current = rec.startSec;
+        setCurrentTimeSec(rec.startSec);
+        syncMediaToSongTime(rec.startSec, isPlayingRef.current);
+        drawFrameAt(rec.startSec, true);
         return;
       }
 
@@ -832,6 +905,7 @@ export function SymphoniaStudio() {
           renderInputsRef.current.previewLyricStartSec = data.offsetSec;
           setSyncTrimSec(0);
           renderInputsRef.current.syncTrimSec = 0;
+          setManualSyncArmed(false);
           drawFrameAt(playheadRef.current, true);
           const providerLabel = data.provider === "gemini" ? "Gemini" : "AI";
           setAutoSyncState({
@@ -841,6 +915,7 @@ export function SymphoniaStudio() {
             offsetSec: data.offsetSec,
           });
         } else if (data.missingApiKey) {
+          setManualSyncArmed(true);
           setAutoSyncState({
             status: "missing_key",
             message:
@@ -848,6 +923,7 @@ export function SymphoniaStudio() {
               "Tambahkan GROQ_API_KEY atau GEMINI_API_KEY di Vercel untuk Auto-Sync AI.",
           });
         } else {
+          setManualSyncArmed(true);
           setAutoSyncState({
             status: "error",
             message:
@@ -902,10 +978,12 @@ export function SymphoniaStudio() {
 
   const switchToPreview30sMode = useCallback(() => {
     pausePlayback();
+    setManualSyncArmed(false);
     setAudioSourceMode("preview_30s");
     renderInputsRef.current.audioSourceMode = "preview_30s";
     setExportProgress({ status: "idle", progress: 0, message: "" });
     setExportStartSec(0);
+    setExportDurationSec(30);
     playheadRef.current = 0;
     setCurrentTimeSec(0);
     drawFrameAt(0, true);
@@ -944,6 +1022,7 @@ export function SymphoniaStudio() {
   const loadTrackFullAssets = useCallback(async (track: TrackCandidate) => {
     const reqId = ++loadRequestIdRef.current;
     autoSyncReqIdRef.current++;
+    setManualSyncArmed(false);
     setAutoSyncState({ status: "idle", message: null });
     setIsLoadingLyrics(true);
     setIsLoadingYouTube(true);
@@ -996,48 +1075,67 @@ export function SymphoniaStudio() {
 
     // 1. Apply synced lyrics
     let fetchedLines: LyricLine[] = [];
+    let recommendedStart = 0;
+    let recommendedDur = 25;
     if (lyricsRes.status === "fulfilled" && lyricsRes.value?.found && lyricsRes.value.lines.length > 0) {
       fetchedLines = lyricsRes.value.lines;
       setLines(fetchedLines);
+      renderInputsRef.current.lines = fetchedLines;
       const recs = recommendClipHighlights(fetchedLines, track.title);
-      const recommendedStart =
+      recommendedStart =
         recs.length > 0 ? recs[0].startSec : Number(fetchedLines[0].startSec.toFixed(1));
-      const recommendedDur = recs.length > 0 ? recs[0].durationSec : 25;
-
+      recommendedDur = recs.length > 0 ? recs[0].durationSec : 25;
       setPreviewLyricStartSec(recommendedStart);
-      setExportStartSec(recommendedStart);
-      setExportDurationSec(recommendedDur);
-      playheadRef.current = recommendedStart;
-      setCurrentTimeSec(recommendedStart);
+      renderInputsRef.current.previewLyricStartSec = recommendedStart;
     } else {
       setLyricsNotice("Lirik tidak ditemukan di database. Klik Edit untuk tempel manual.");
     }
     setIsLoadingLyrics(false);
 
-    // 2. Always prefer Full YouTube audio by default so full-song lyrics & Reff selection are 100% synced immediately
-    if (ytRes.status === "fulfilled" && ytRes.value?.found && ytRes.value.candidates.length > 0) {
+    // Store YouTube candidates so user can optionally switch to Full song anytime
+    const hasYt =
+      ytRes.status === "fulfilled" && ytRes.value?.found && ytRes.value.candidates.length > 0;
+    if (hasYt && ytRes.value) {
       setYtCandidates(ytRes.value.candidates);
       setYtCandidateIdx(0);
-      setAudioSourceMode((prev) =>
-        prev === "upload_audio" || prev === "video_audio" ? prev : "youtube_full",
-      );
     } else {
       setYtCandidates([]);
       setYtCandidateIdx(0);
-      const fallbackToPreview = Boolean(track.previewUrl);
-      setAudioSourceMode((prev) => {
-        if (prev === "upload_audio" || prev === "video_audio") return prev;
-        return fallbackToPreview ? "preview_30s" : "mute";
-      });
-      if (fallbackToPreview && fetchedLines.length > 0) {
-        setExportStartSec(0);
-        playheadRef.current = 0;
-        setCurrentTimeSec(0);
-        void runAutoSync30s(track.previewUrl, fetchedLines);
-      }
     }
     setIsLoadingYouTube(false);
-  }, [runAutoSync30s]);
+
+    // 2. Unified Mobile = Desktop default: Audio 30d + Auto-Sync AI (instant audio + 1-tap MP4 + Audio!)
+    const currentMode = renderInputsRef.current.audioSourceMode;
+    const keepUserLocalAudio = currentMode === "upload_audio" || currentMode === "video_audio";
+
+    if (track.previewUrl && !keepUserLocalAudio) {
+      setAudioSourceMode("preview_30s");
+      renderInputsRef.current.audioSourceMode = "preview_30s";
+      setExportStartSec(0);
+      setExportDurationSec(30);
+      playheadRef.current = 0;
+      setCurrentTimeSec(0);
+      drawFrameAt(0, true);
+      if (fetchedLines.length > 0) {
+        void runAutoSync30s(track.previewUrl, fetchedLines);
+      }
+    } else if (hasYt && !keepUserLocalAudio) {
+      setAudioSourceMode("youtube_full");
+      renderInputsRef.current.audioSourceMode = "youtube_full";
+      setExportStartSec(recommendedStart);
+      setExportDurationSec(recommendedDur);
+      playheadRef.current = recommendedStart;
+      setCurrentTimeSec(recommendedStart);
+      drawFrameAt(recommendedStart, true);
+    } else if (!keepUserLocalAudio) {
+      setAudioSourceMode("mute");
+      setExportStartSec(recommendedStart);
+      setExportDurationSec(recommendedDur);
+      playheadRef.current = recommendedStart;
+      setCurrentTimeSec(recommendedStart);
+      drawFrameAt(recommendedStart, true);
+    }
+  }, [drawFrameAt, runAutoSync30s]);
 
   const handleSelectTrack = useCallback(
     (track: TrackCandidate) => {
@@ -1335,9 +1433,9 @@ export function SymphoniaStudio() {
       {/* Main Studio Workspace */}
       <main
         id="studio-main"
-        className="mx-auto flex w-full max-w-[1260px] flex-1 flex-col px-4 py-5 sm:px-6"
+        className="mx-auto flex w-full max-w-[1260px] flex-1 flex-col px-4 pb-8 pt-2 sm:px-6 lg:py-5"
       >
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,410px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,430px)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,410px)_minmax(0,1fr)] lg:gap-6 xl:grid-cols-[minmax(0,430px)_minmax(0,1fr)]">
           {/* Left Panel: Editor Controls */}
           <div className="order-2 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--surface-panel)] lg:order-1">
             <nav
@@ -1404,18 +1502,26 @@ export function SymphoniaStudio() {
                   fullDurationSec={fullDurationSec}
                   exportStartSec={exportStartSec}
                   onExportStartChange={(sec) => {
-                    const clamped = Math.max(0, Math.min(fullDurationSec - 1, sec));
+                    const maxStart = Math.max(0, Math.floor(fullDurationSec - 5));
+                    const clamped = Math.max(0, Math.min(maxStart, sec));
                     setExportStartSec(clamped);
-                    if (!isPlayingRef.current) {
-                      playheadRef.current = clamped;
-                      setCurrentTimeSec(clamped);
-                      drawFrameAt(clamped, true);
+                    if (audioSourceMode === "preview_30s") {
+                      const maxDur = Math.max(5, Math.floor(fullDurationSec - clamped));
+                      setExportDurationSec((prev) => Math.min(prev, maxDur));
                     }
+                    playheadRef.current = clamped;
+                    setCurrentTimeSec(clamped);
+                    syncMediaToSongTime(clamped, isPlayingRef.current);
+                    drawFrameAt(clamped, true);
                   }}
                   exportDurationSec={exportDurationSec}
-                  onExportDurationChange={(sec) =>
-                    setExportDurationSec(Math.max(5, Math.min(30, sec)))
-                  }
+                  onExportDurationChange={(sec) => {
+                    const maxDur =
+                      audioSourceMode === "preview_30s"
+                        ? Math.max(5, Math.min(30, Math.floor(fullDurationSec - exportStartSec)))
+                        : 30;
+                    setExportDurationSec(Math.max(5, Math.min(maxDur, sec)));
+                  }}
                   syncTrimSec={syncTrimSec}
                   onNudgeSyncTrim={handleNudgeSyncTrim}
                   onResetSyncTrim={() => {
@@ -1452,6 +1558,8 @@ export function SymphoniaStudio() {
                   isPlaying={isPlaying}
                   currentPlayTimeSec={currentTimeSec}
                   previewLyricStartSec={previewLyricStartSec}
+                  manualSyncArmed={manualSyncArmed}
+                  onToggleManualSyncArmed={() => setManualSyncArmed((prev) => !prev)}
                 />
               ) : null}
 
@@ -1483,8 +1591,8 @@ export function SymphoniaStudio() {
             </div>
           </div>
 
-          {/* Right Panel: Sticky Live Preview Stage */}
-          <div className="order-1 lg:sticky lg:top-20 lg:order-2">
+          {/* Right Panel: Sticky Live Preview Stage (pinned compact on mobile so edits update live just like desktop!) */}
+          <div className="order-1 sticky top-14 z-20 -mx-4 border-b border-[var(--border-subtle)] bg-[var(--surface-canvas)]/95 px-4 pb-2.5 pt-2 backdrop-blur-sm sm:-mx-6 sm:px-6 lg:order-2 lg:top-20 lg:mx-0 lg:border-b-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
             <PreviewStage
               canvasRef={canvasRef}
               canvasWidth={previewDimensions.width}

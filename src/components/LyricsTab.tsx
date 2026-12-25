@@ -67,6 +67,8 @@ interface LyricsTabProps {
   isPlaying: boolean;
   currentPlayTimeSec: number;
   previewLyricStartSec: number;
+  manualSyncArmed: boolean;
+  onToggleManualSyncArmed: () => void;
 }
 
 export function LyricsTab({
@@ -110,10 +112,13 @@ export function LyricsTab({
   isPlaying,
   currentPlayTimeSec,
   previewLyricStartSec,
+  manualSyncArmed,
+  onToggleManualSyncArmed,
 }: LyricsTabProps) {
   const [resultsExpanded, setResultsExpanded] = useState(true);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [showAllInPreview, setShowAllInPreview] = useState(false);
   const [draftText, setDraftText] = useState("");
 
   const handleSubmit = (e: FormEvent) => {
@@ -147,11 +152,25 @@ export function LyricsTab({
     e.target.value = "";
   };
 
-  const isOffsetSyncedMode = audioSourceMode === "preview_30s" || audioSourceMode === "video_audio";
+  const isPreview30s = audioSourceMode === "preview_30s";
+  const isOffsetSyncedMode = isPreview30s || audioSourceMode === "video_audio";
   const lyricWindowStart = isOffsetSyncedMode ? previewLyricStartSec + exportStartSec : exportStartSec;
   const lyricWindowEnd = lyricWindowStart + exportDurationSec;
   const activeTrackTime =
     (isOffsetSyncedMode ? previewLyricStartSec : 0) + currentPlayTimeSec + syncTrimSec;
+
+  const preview30sLines = isPreview30s
+    ? lines.filter(
+        (l) =>
+          l.endSec > previewLyricStartSec - 0.5 &&
+          l.startSec < previewLyricStartSec + 30.2,
+      )
+    : lines;
+
+  const visibleLines =
+    isPreview30s && !manualSyncArmed && !showAllInPreview && preview30sLines.length > 0
+      ? preview30sLines
+      : lines;
 
   const audioModeLabel =
     audioSourceMode === "preview_30s"
@@ -310,11 +329,9 @@ export function LyricsTab({
       {/* 2. Reff Recommendations + Clip Start & Duration (always visible, clean & compact) */}
       <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
         {recommendations.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Rekomendasi reff">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Rekomendasi klip">
             {recommendations.map((rec) => {
-              const active = isOffsetSyncedMode
-                ? Math.abs(previewLyricStartSec - rec.startSec) < 1.2
-                : Math.abs(exportStartSec - rec.startSec) < 1.2;
+              const active = Math.abs(exportStartSec - rec.startSec) < 0.9;
               return (
                 <button
                   key={rec.id}
@@ -350,9 +367,9 @@ export function LyricsTab({
               id="export-start-slider"
               type="range"
               min={0}
-              max={Math.max(0, Math.floor(fullDurationSec - 2))}
+              max={Math.max(0, Math.floor(fullDurationSec - 5))}
               step={0.5}
-              value={Math.min(fullDurationSec, exportStartSec)}
+              value={Math.min(Math.max(0, fullDurationSec - 5), exportStartSec)}
               onChange={(e) => onExportStartChange(Number(e.target.value))}
               className="studio-range"
             />
@@ -371,7 +388,11 @@ export function LyricsTab({
               id="export-duration-slider"
               type="range"
               min={5}
-              max={30}
+              max={
+                isPreview30s
+                  ? Math.max(5, Math.min(30, Math.floor(fullDurationSec - exportStartSec)))
+                  : 30
+              }
               step={1}
               value={exportDurationSec}
               onChange={(e) => onExportDurationChange(Number(e.target.value))}
@@ -385,11 +406,24 @@ export function LyricsTab({
       <div className="space-y-2 border-t border-[var(--border-subtle)] pt-4">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-medium text-[var(--ink-secondary)]">
-            {isOffsetSyncedMode ? "Tap baris saat dinyanyikan" : "Lirik"}
+            {manualSyncArmed
+              ? "Tap baris saat dinyanyikan"
+              : isPreview30s
+                ? `Lirik dalam klip 30d (${preview30sLines.length})`
+                : "Lirik"}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {isLoadingLyrics ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--ink-muted)]" aria-hidden="true" />
+            ) : null}
+            {isPreview30s && !manualSyncArmed && lines.length > preview30sLines.length ? (
+              <button
+                type="button"
+                onClick={() => setShowAllInPreview((prev) => !prev)}
+                className="inline-flex min-h-[28px] cursor-pointer items-center rounded-md px-2 text-[11px] font-medium text-[var(--ink-muted)] hover:bg-[var(--surface-canvas)] hover:text-[var(--ink-primary)]"
+              >
+                {showAllInPreview ? "Klip 30d" : `Semua (${lines.length})`}
+              </button>
             ) : null}
             <button
               type="button"
@@ -444,16 +478,23 @@ export function LyricsTab({
           role="list"
           aria-label="Baris lirik"
         >
-          {lines.map((line) => {
+          {visibleLines.map((line) => {
             const isCurrentlySinging =
               activeTrackTime >= line.startSec && activeTrackTime < line.endSec;
             const inExportWindow =
               line.endSec > lyricWindowStart && line.startSec < lyricWindowEnd;
+            const rel30Sec = line.startSec - previewLyricStartSec;
+            const isInside30sClip = isPreview30s && rel30Sec >= -0.5 && rel30Sec < 29.8;
+            const displayClock =
+              isPreview30s && !manualSyncArmed && isInside30sClip
+                ? formatClock(Math.max(0, rel30Sec))
+                : formatClock(line.startSec);
+
             return (
               <div
                 key={line.id}
                 role="listitem"
-                className={`flex min-h-[36px] items-center justify-between gap-1.5 rounded-[var(--radius-sm)] px-2.5 py-0.5 text-xs transition-colors ${
+                className={`flex min-h-[38px] items-center justify-between gap-1.5 rounded-[var(--radius-sm)] px-2.5 py-0.5 text-xs transition-colors ${
                   isCurrentlySinging
                     ? "bg-[var(--ink-primary)] text-[var(--surface-panel)]"
                     : inExportWindow
@@ -466,12 +507,10 @@ export function LyricsTab({
                   onClick={() => onJumpToLyricLine(line)}
                   className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-2.5 py-1 text-left"
                 >
-                  <span className="shrink-0 tabular-nums opacity-65">
-                    {formatClock(line.startSec)}
-                  </span>
+                  <span className="shrink-0 tabular-nums opacity-65">{displayClock}</span>
                   <span className="truncate font-medium">{line.text}</span>
                 </button>
-                {isOffsetSyncedMode ? (
+                {(isPreview30s && manualSyncArmed) || audioSourceMode === "video_audio" ? (
                   isPlaying && !isCurrentlySinging ? (
                     <button
                       type="button"
@@ -481,12 +520,12 @@ export function LyricsTab({
                       Pas
                     </button>
                   ) : null
-                ) : (
+                ) : !isPreview30s || isInside30sClip ? (
                   <button
                     type="button"
                     onClick={() => onSetLineAsExportStart(line)}
                     aria-label={`Mulai klip dari ${line.text}`}
-                    title="Mulai klip dari sini"
+                    title="Mulai klip dari baris ini"
                     className={`shrink-0 cursor-pointer rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
                       isCurrentlySinging
                         ? "bg-white/15 text-white hover:bg-white/25"
@@ -495,7 +534,7 @@ export function LyricsTab({
                   >
                     Awal
                   </button>
-                )}
+                ) : null}
               </div>
             );
           })}
@@ -527,21 +566,21 @@ export function LyricsTab({
 
         {advancedOpen ? (
           <div className="mt-3 space-y-3.5 rounded-[var(--radius-md)] bg-[var(--surface-canvas)] p-3">
-            {/* 5-way Audio Source (Full first as default) */}
+            {/* 5-way Audio Source (30d AI-synced first as universal mobile+desktop default) */}
             <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label="Sumber audio">
               {(
                 [
-                  {
-                    id: "youtube_full" as const,
-                    label: "Full",
-                    icon: PlayCircle,
-                    disabled: !hasYouTubeFull && !isLoadingYouTube,
-                  },
                   {
                     id: "preview_30s" as const,
                     label: "30d",
                     icon: Headphones,
                     disabled: !hasPreviewAudio,
+                  },
+                  {
+                    id: "youtube_full" as const,
+                    label: "Full",
+                    icon: PlayCircle,
+                    disabled: !hasYouTubeFull && !isLoadingYouTube,
                   },
                   {
                     id: "upload_audio" as const,
@@ -635,8 +674,8 @@ export function LyricsTab({
               </div>
             ) : null}
 
-            {/* Fine sync nudge */}
-            <div className="flex items-center justify-between gap-2">
+            {/* Fine sync nudge + optional manual tap-sync */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] text-[var(--ink-muted)]">
                 Geser ({syncTrimSec >= 0 ? `+${syncTrimSec.toFixed(1)}d` : `${syncTrimSec.toFixed(1)}d`})
               </span>
@@ -667,6 +706,27 @@ export function LyricsTab({
                 ) : null}
               </div>
             </div>
+
+            {isPreview30s ? (
+              <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5 text-[11px]">
+                <span className="text-[var(--ink-muted)]">
+                  {manualSyncArmed
+                    ? "Mode sync manual aktif — tap baris lirik saat dinyanyikan."
+                    : "Atur ulang titik mulai secara manual?"}
+                </span>
+                <button
+                  type="button"
+                  onClick={onToggleManualSyncArmed}
+                  className={`shrink-0 cursor-pointer rounded px-2 py-1 font-medium transition-colors ${
+                    manualSyncArmed
+                      ? "bg-[var(--ink-primary)] text-[var(--surface-panel)]"
+                      : "bg-[var(--surface-panel)] text-[var(--ink-primary)] ring-1 ring-[var(--border-subtle)] hover:ring-[var(--ink-primary)]"
+                  }`}
+                >
+                  {manualSyncArmed ? "Selesai" : "Sync manual"}
+                </button>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>

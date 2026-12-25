@@ -237,3 +237,69 @@ export function recommendClipHighlights(
 
   return picked;
 }
+
+/**
+ * Generates up to 3 clean clip presets strictly INSIDE the synced 30s preview audio window
+ * (0..30s audio time) so tapping a recommendation chip in 30d mode never breaks AI sync.
+ */
+export function recommendPreviewWindowHighlights(
+  lines: LyricLine[],
+  previewLyricStartSec: number,
+  clipDurationSec = 30,
+): ClipRecommendation[] {
+  const windowLines = lines
+    .map((line) => ({
+      line,
+      relStart: Number((line.startSec - previewLyricStartSec).toFixed(1)),
+    }))
+    .filter((item) => item.relStart >= -0.4 && item.relStart <= clipDurationSec - 5);
+
+  if (windowLines.length === 0) return [];
+
+  const picks: ClipRecommendation[] = [];
+
+  // 1. Full 30s highlight from start
+  const firstStart = Math.max(0, windowLines[0].relStart);
+  const firstDur = Math.max(5, Math.min(30, Math.round(clipDurationSec - firstStart)));
+  picks.push({
+    id: "preview-full",
+    label: "Penuh 30d",
+    startSec: Number(firstStart.toFixed(1)),
+    durationSec: firstDur,
+    previewText: windowLines[0].line.text,
+    kind: "reff",
+  });
+
+  // 2. Mid-clip hook (~6s..15s into the 30s preview)
+  const midCand = windowLines.find((w) => w.relStart >= 6 && w.relStart <= 16);
+  if (midCand) {
+    picks.push({
+      id: `preview-mid-${midCand.line.id}`,
+      label: "Bagian tengah",
+      startSec: Number(midCand.relStart.toFixed(1)),
+      durationSec: Math.max(5, Math.min(20, Math.round(clipDurationSec - midCand.relStart))),
+      previewText: midCand.line.text,
+      kind: "beat",
+    });
+  }
+
+  // 3. Climax / punchline (~14s..22s into the 30s preview, at least 5s after midCand)
+  const climaxCand = windowLines.find(
+    (w) =>
+      w.relStart >= 14 &&
+      w.relStart <= clipDurationSec - 6 &&
+      (!midCand || w.relStart - midCand.relStart >= 4.5),
+  );
+  if (climaxCand) {
+    picks.push({
+      id: `preview-climax-${climaxCand.line.id}`,
+      label: "Klimaks",
+      startSec: Number(climaxCand.relStart.toFixed(1)),
+      durationSec: Math.max(5, Math.min(16, Math.round(clipDurationSec - climaxCand.relStart))),
+      previewText: climaxCand.line.text,
+      kind: "climax",
+    });
+  }
+
+  return picks;
+}

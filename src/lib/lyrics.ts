@@ -4,13 +4,17 @@ const LRC_TIME_RE = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g;
 
 export function formatClock(seconds: number, showDecimal = false): string {
   const safe = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
-  const mins = Math.floor(safe / 60);
-  const secs = Math.floor(safe % 60);
-  const mm = String(mins).padStart(2, "0");
-  const ss = String(secs).padStart(2, "0");
-  if (!showDecimal) return `${mm}:${ss}`;
-  const tenths = Math.floor((safe - Math.floor(safe)) * 10);
-  return `${mm}:${ss}.${tenths}`;
+  if (!showDecimal) {
+    const mins = Math.floor(safe / 60);
+    const secs = Math.floor(safe % 60);
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+  const roundedTenths = Math.round(safe * 10);
+  const totalWholeSecs = Math.floor(roundedTenths / 10);
+  const tenths = roundedTenths % 10;
+  const mins = Math.floor(totalWholeSecs / 60);
+  const secs = totalWholeSecs % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${tenths}`;
 }
 
 export function serializeLinesToLrc(lines: LyricLine[]): string {
