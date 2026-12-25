@@ -162,8 +162,8 @@ export function LyricsTab({
   const preview30sLines = isPreview30s
     ? lines.filter(
         (l) =>
-          l.endSec > previewLyricStartSec - 0.5 &&
-          l.startSec < previewLyricStartSec + 30.2,
+          l.startSec >= previewLyricStartSec - 0.5 &&
+          l.startSec < previewLyricStartSec + 29.8,
       )
     : lines;
 

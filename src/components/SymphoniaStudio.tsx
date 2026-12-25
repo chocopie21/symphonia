@@ -802,7 +802,8 @@ export function SymphoniaStudio() {
       if (inputs.audioSourceMode === "preview_30s") {
         const relSec = line.startSec - inputs.previewLyricStartSec - inputs.syncTrimSec;
         if (relSec >= -0.6 && relSec < 29.8) {
-          const target = Math.max(0, Math.min(29.5, Number(relSec.toFixed(2))));
+          // +0.05s nudges past floating-point boundary so the tapped lyric renders immediately on frame 0
+          const target = Math.max(0, Math.min(29.5, Number((relSec + 0.05).toFixed(2))));
           playheadRef.current = target;
           setCurrentTimeSec(target);
           syncMediaToSongTime(target, isPlayingRef.current);
