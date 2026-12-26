@@ -566,21 +566,21 @@ export function LyricsTab({
 
         {advancedOpen ? (
           <div className="mt-3 space-y-3.5 rounded-[var(--radius-md)] bg-[var(--surface-canvas)] p-3">
-            {/* 5-way Audio Source (30d AI-synced first as universal mobile+desktop default) */}
+            {/* 5-way Audio Source (Full song first as default) */}
             <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label="Sumber audio">
               {(
                 [
-                  {
-                    id: "preview_30s" as const,
-                    label: "30d",
-                    icon: Headphones,
-                    disabled: !hasPreviewAudio,
-                  },
                   {
                     id: "youtube_full" as const,
                     label: "Full",
                     icon: PlayCircle,
                     disabled: !hasYouTubeFull && !isLoadingYouTube,
+                  },
+                  {
+                    id: "preview_30s" as const,
+                    label: "30d",
+                    icon: Headphones,
+                    disabled: !hasPreviewAudio,
                   },
                   {
                     id: "upload_audio" as const,

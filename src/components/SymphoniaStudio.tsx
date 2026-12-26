@@ -1105,11 +1105,19 @@ export function SymphoniaStudio() {
     }
     setIsLoadingYouTube(false);
 
-    // 2. Unified Mobile = Desktop default: Audio 30d + Auto-Sync AI (instant audio + 1-tap MP4 + Audio!)
+    // 2. Prefer YouTube Full song by default so full-song lyrics & Reff selection are synced immediately
     const currentMode = renderInputsRef.current.audioSourceMode;
     const keepUserLocalAudio = currentMode === "upload_audio" || currentMode === "video_audio";
 
-    if (track.previewUrl && !keepUserLocalAudio) {
+    if (hasYt && !keepUserLocalAudio) {
+      setAudioSourceMode("youtube_full");
+      renderInputsRef.current.audioSourceMode = "youtube_full";
+      setExportStartSec(recommendedStart);
+      setExportDurationSec(recommendedDur);
+      playheadRef.current = recommendedStart;
+      setCurrentTimeSec(recommendedStart);
+      drawFrameAt(recommendedStart, true);
+    } else if (track.previewUrl && !keepUserLocalAudio) {
       setAudioSourceMode("preview_30s");
       renderInputsRef.current.audioSourceMode = "preview_30s";
       setExportStartSec(0);
@@ -1120,14 +1128,6 @@ export function SymphoniaStudio() {
       if (fetchedLines.length > 0) {
         void runAutoSync30s(track.previewUrl, fetchedLines);
       }
-    } else if (hasYt && !keepUserLocalAudio) {
-      setAudioSourceMode("youtube_full");
-      renderInputsRef.current.audioSourceMode = "youtube_full";
-      setExportStartSec(recommendedStart);
-      setExportDurationSec(recommendedDur);
-      playheadRef.current = recommendedStart;
-      setCurrentTimeSec(recommendedStart);
-      drawFrameAt(recommendedStart, true);
     } else if (!keepUserLocalAudio) {
       setAudioSourceMode("mute");
       setExportStartSec(recommendedStart);
@@ -1592,8 +1592,14 @@ export function SymphoniaStudio() {
             </div>
           </div>
 
-          {/* Right Panel: Sticky Live Preview Stage (pinned compact on mobile so edits update live just like desktop!) */}
-          <div className="order-1 sticky top-14 z-20 -mx-4 border-b border-[var(--border-subtle)] bg-[var(--surface-canvas)]/95 px-4 pb-2.5 pt-2 backdrop-blur-sm sm:-mx-6 sm:px-6 lg:order-2 lg:top-20 lg:mx-0 lg:border-b-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+          {/* Right Panel: Sticky Live Preview Stage (unpinned on mobile only when the YouTube Full mini dock is open so controls stay roomy) */}
+          <div
+            className={`order-1 -mx-4 border-b border-[var(--border-subtle)] bg-[var(--surface-canvas)]/95 px-4 pb-2.5 pt-2 backdrop-blur-sm sm:-mx-6 sm:px-6 lg:order-2 lg:sticky lg:top-20 lg:mx-0 lg:border-b-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none ${
+              audioSourceMode === "youtube_full" && activeYtCandidate?.videoId
+                ? ""
+                : "sticky top-14 z-20"
+            }`}
+          >
             <PreviewStage
               canvasRef={canvasRef}
               canvasWidth={previewDimensions.width}
