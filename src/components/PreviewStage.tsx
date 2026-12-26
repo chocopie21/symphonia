@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type DragEvent, type PointerEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from "react";
 import {
   Grid2x2,
   Loader2,
@@ -83,8 +83,30 @@ export function PreviewStage({
 }: PreviewStageProps) {
   const [isDragOverStage, setIsDragOverStage] = useState(false);
   const [isResizingBox, setIsResizingBox] = useState(false);
+  const [stageBox, setStageBox] = useState<{ w: number; h: number } | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const frameWrapperRef = useRef<HTMLDivElement | null>(null);
   const dragCounterRef = useRef(0);
+
+  // Measure the available inner stage rect so canvas wrapper ALWAYS keeps exact true aspect ratio (no squashing on 1:1 / 16:9 / Auto)
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+
+    const measure = () => {
+      const style = window.getComputedStyle(el);
+      const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      const w = Math.max(80, el.clientWidth - padX);
+      const h = Math.max(80, el.clientHeight - padY);
+      setStageBox((prev) => (prev && Math.abs(prev.w - w) < 1 && Math.abs(prev.h - h) < 1 ? prev : { w, h }));
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const isExporting =
     exportProgress.status === "preparing" ||
@@ -92,7 +114,26 @@ export function PreviewStage({
     exportProgress.status === "muxing";
 
   const aspectRatioCss = `${canvasWidth} / ${canvasHeight}`;
-  const isPortrait = canvasHeight > canvasWidth;
+  const isPortraitOrSquare = canvasHeight >= canvasWidth;
+
+  let fittedFrameStyle: { width: string; height: string; aspectRatio?: string; maxWidth: string; maxHeight: string };
+  if (stageBox && canvasWidth > 0 && canvasHeight > 0) {
+    const scale = Math.min(stageBox.w / canvasWidth, stageBox.h / canvasHeight);
+    fittedFrameStyle = {
+      width: `${Math.max(80, Math.floor(canvasWidth * scale))}px`,
+      height: `${Math.max(80, Math.floor(canvasHeight * scale))}px`,
+      maxWidth: "100%",
+      maxHeight: "100%",
+    };
+  } else {
+    fittedFrameStyle = {
+      aspectRatio: aspectRatioCss,
+      height: isPortraitOrSquare ? "100%" : "auto",
+      width: isPortraitOrSquare ? "auto" : "100%",
+      maxWidth: "100%",
+      maxHeight: "100%",
+    };
+  }
   const guideWidthPct =
     canvasWidth <= canvasHeight
       ? boxScale * 100
@@ -169,6 +210,7 @@ export function PreviewStage({
     <div className="flex flex-col gap-2 lg:gap-3">
       {/* Pure Gallery Canvas Surface (Compact sticky on mobile, full gallery on desktop) */}
       <div
+        ref={stageRef}
         onDragEnter={handleStageDragEnter}
         onDragOver={handleStageDragOver}
         onDragLeave={handleStageDragLeave}
@@ -198,13 +240,7 @@ export function PreviewStage({
         <div
           ref={frameWrapperRef}
           className="relative overflow-hidden rounded-[var(--radius-md)] shadow-[0_18px_44px_-18px_rgba(20,20,19,0.24)] ring-1 ring-black/10"
-          style={{
-            aspectRatio: aspectRatioCss,
-            height: isPortrait ? "100%" : "auto",
-            width: isPortrait ? "auto" : "min(100%, 540px)",
-            maxWidth: "100%",
-            maxHeight: "100%",
-          }}
+          style={fittedFrameStyle}
         >
           <canvas
             ref={canvasRef}
