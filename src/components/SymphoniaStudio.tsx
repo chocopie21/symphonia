@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Download, Image as ImageIcon, Loader2, Music2, Type } from "lucide-react";
 import type {
   AspectRatioMode,
@@ -25,7 +25,7 @@ import { formatClock } from "@/lib/lyrics";
 import type { AutoSyncResponse, AutoSyncUiState } from "@/lib/auto-sync";
 import { DynamicContrastTracker } from "@/lib/contrast";
 import { getCanvasDimensions, renderSymphoniaFrame } from "@/lib/canvas-renderer";
-import { exportSymphoniaVideo } from "@/lib/exporter";
+import { exportSymphoniaVideo, exportSymphoniaWithTabAudio } from "@/lib/exporter";
 import {
   loadYouTubeIframeApi,
   SmoothYouTubeClock,
@@ -36,6 +36,7 @@ import { LyricsTab } from "@/components/LyricsTab";
 import { BackgroundTab } from "@/components/BackgroundTab";
 import { TypographyTab } from "@/components/TypographyTab";
 import { PreviewStage } from "@/components/PreviewStage";
+import { TabAudioExportModal } from "@/components/TabAudioExportModal";
 
 type StudioTabId = "lyrics" | "background" | "typography";
 
@@ -127,6 +128,18 @@ export function SymphoniaStudio() {
     message: null,
   });
   const [manualSyncArmed, setManualSyncArmed] = useState(false);
+  const [tabAudioModalOpen, setTabAudioModalOpen] = useState(false);
+  const [isRecordingTabAudio, setIsRecordingTabAudio] = useState(false);
+  const abortTabAudioRef = useRef(false);
+
+  const supportsTabAudio = useSyncExternalStore(
+    () => () => {},
+    () =>
+      typeof navigator !== "undefined" &&
+      typeof navigator.mediaDevices?.getDisplayMedia === "function" &&
+      !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent),
+    () => false,
+  );
 
   // Refs for 60fps canvas + YouTube/Audio/Video master clock
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1319,7 +1332,7 @@ export function SymphoniaStudio() {
     [handleUploadAudioFile, handleUploadImage, handleUploadVideo],
   );
 
-  const handleExportMp4 = useCallback(async () => {
+  const runDirectExportMp4 = useCallback(async () => {
     pausePlayback();
     const baseName = selectedTrack
       ? `symphonia-${selectedTrack.artist}-${selectedTrack.title}`
@@ -1362,6 +1375,89 @@ export function SymphoniaStudio() {
     typography,
     uploadedAudioUrl,
   ]);
+
+  const handleRecordTabAudioExport = useCallback(async () => {
+    setTabAudioModalOpen(false);
+    pausePlayback();
+    abortTabAudioRef.current = false;
+    setIsRecordingTabAudio(true);
+
+    const baseName = selectedTrack
+      ? `symphonia-${selectedTrack.artist}-${selectedTrack.title}`
+      : "symphonia-lyric-video";
+
+    try {
+      await exportSymphoniaWithTabAudio({
+        aspectRatio,
+        background,
+        typography,
+        lines,
+        exportStartSec,
+        exportDurationSec,
+        syncTrimSec,
+        videoElement: videoElRef.current,
+        imageElement: imageElRef.current,
+        fileName: baseName,
+        shouldAbort: () => abortTabAudioRef.current,
+        startMediaAtExportStart: async () => {
+          playheadRef.current = exportStartSec;
+          setCurrentTimeSec(exportStartSec);
+          syncMediaToSongTime(exportStartSec, true);
+
+          // Wait until YouTube actually enters PLAYING state (1) so audio + lyrics align at frame 0
+          const yt = ytPlayerRef.current;
+          if (yt && ytReadyRef.current && audioSourceMode === "youtube_full") {
+            const deadline = performance.now() + 4500;
+            while (performance.now() < deadline && !abortTabAudioRef.current) {
+              if (yt.getPlayerState() === 1) {
+                const liveT = yt.getCurrentTime();
+                if (Number.isFinite(liveT)) {
+                  ytClockRef.current.reset(liveT);
+                  playheadRef.current = liveT;
+                }
+                break;
+              }
+              await new Promise((r) => setTimeout(r, 90));
+            }
+          }
+        },
+        stopMedia: () => {
+          pausePlayback();
+        },
+        getLiveSongTimeSec: () => {
+          const yt = ytPlayerRef.current;
+          if (yt && ytReadyRef.current && yt.getPlayerState() === 1) {
+            return ytClockRef.current.sample(yt, performance.now());
+          }
+          return playheadRef.current;
+        },
+        onProgress: setExportProgress,
+      });
+    } finally {
+      setIsRecordingTabAudio(false);
+    }
+  }, [
+    aspectRatio,
+    audioSourceMode,
+    background,
+    exportDurationSec,
+    exportStartSec,
+    lines,
+    pausePlayback,
+    selectedTrack,
+    syncMediaToSongTime,
+    syncTrimSec,
+    typography,
+  ]);
+
+  const handleExportMp4 = useCallback(() => {
+    if (audioSourceMode === "youtube_full" && activeYtCandidate?.videoId) {
+      pausePlayback();
+      setTabAudioModalOpen(true);
+      return;
+    }
+    void runDirectExportMp4();
+  }, [activeYtCandidate, audioSourceMode, pausePlayback, runDirectExportMp4]);
 
   const isExporting =
     exportProgress.status === "preparing" ||
@@ -1421,7 +1517,8 @@ export function SymphoniaStudio() {
                 <span>
                   {audioSourceMode === "preview_30s" ||
                   audioSourceMode === "upload_audio" ||
-                  audioSourceMode === "video_audio"
+                  audioSourceMode === "video_audio" ||
+                  (audioSourceMode === "youtube_full" && supportsTabAudio)
                     ? `Unduh MP4 + Audio (${exportDurationSec}d)`
                     : `Unduh MP4 (${exportDurationSec}d)`}
                 </span>
@@ -1629,6 +1726,13 @@ export function SymphoniaStudio() {
               hasYouTubeTrack={Boolean(activeYtCandidate?.videoId)}
               youtubeTitle={activeYtCandidate?.title ?? null}
               exportProgress={exportProgress}
+              onCancelExport={
+                isRecordingTabAudio
+                  ? () => {
+                      abortTabAudioRef.current = true;
+                    }
+                  : undefined
+              }
               autoSyncState={autoSyncState}
               onRunAutoSync={() => void runAutoSync30s(undefined, undefined, true)}
               onSwitchToPreview30s={switchToPreview30sMode}
@@ -1636,6 +1740,26 @@ export function SymphoniaStudio() {
           </div>
         </div>
       </main>
+
+      <TabAudioExportModal
+        open={tabAudioModalOpen}
+        onClose={() => setTabAudioModalOpen(false)}
+        trackTitle={selectedTrack?.title ?? "Lagu pilihan"}
+        trackArtist={selectedTrack?.artist ?? "Symphonia"}
+        exportStartSec={exportStartSec}
+        exportDurationSec={exportDurationSec}
+        supportsTabAudio={supportsTabAudio}
+        hasPreviewAudio={Boolean(previewAudioProxyUrl)}
+        onConfirmRecordTabAudio={() => void handleRecordTabAudioExport()}
+        onSwitchToPreview30s={() => {
+          setTabAudioModalOpen(false);
+          switchToPreview30sMode();
+        }}
+        onExportSilent={() => {
+          setTabAudioModalOpen(false);
+          void runDirectExportMp4();
+        }}
+      />
     </div>
   );
 }

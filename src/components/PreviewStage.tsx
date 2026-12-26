@@ -43,6 +43,7 @@ interface PreviewStageProps {
   hasYouTubeTrack: boolean;
   youtubeTitle: string | null;
   exportProgress: ExportProgress;
+  onCancelExport?: () => void;
   autoSyncState: AutoSyncUiState;
   onRunAutoSync: () => void;
   onSwitchToPreview30s: () => void;
@@ -75,6 +76,7 @@ export function PreviewStage({
   hasYouTubeTrack,
   youtubeTitle,
   exportProgress,
+  onCancelExport,
   autoSyncState,
   onRunAutoSync,
   onSwitchToPreview30s,
@@ -265,8 +267,19 @@ export function PreviewStage({
           }`}
         >
           <div className="flex items-center justify-between gap-2 font-medium">
-            <span>{exportProgress.message}</span>
-            {isExporting ? <span className="tabular-nums">{exportProgress.progress}%</span> : null}
+            <span className="min-w-0 truncate">{exportProgress.message}</span>
+            <div className="flex shrink-0 items-center gap-2">
+              {isExporting ? <span className="tabular-nums">{exportProgress.progress}%</span> : null}
+              {isExporting && onCancelExport ? (
+                <button
+                  type="button"
+                  onClick={onCancelExport}
+                  className="cursor-pointer rounded px-1.5 py-0.5 text-[11px] font-medium text-[var(--danger)] hover:bg-[var(--danger-soft)]"
+                >
+                  Batal
+                </button>
+              ) : null}
+            </div>
           </div>
           {isExporting ? (
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--border-subtle)]">

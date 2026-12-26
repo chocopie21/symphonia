@@ -29,6 +29,28 @@ export interface ExportMp4Options {
   onProgress: (progress: ExportProgress) => void;
 }
 
+export interface ExportTabAudioOptions {
+  aspectRatio: AspectRatioMode;
+  background: BackgroundConfig;
+  typography: TypographyConfig;
+  lines: LyricLine[];
+  exportStartSec: number;
+  exportDurationSec: number;
+  syncTrimSec: number;
+  videoElement: HTMLVideoElement | null;
+  imageElement: HTMLImageElement | null;
+  fileName: string;
+  /** Starts playing the YouTube song right at exportStartSec and waits until playing */
+  startMediaAtExportStart: () => Promise<void>;
+  /** Stops media playback once recording completes or is canceled */
+  stopMedia: () => void;
+  /** Reads current synced song time in seconds */
+  getLiveSongTimeSec: () => number;
+  /** Optional cancel signal check */
+  shouldAbort?: () => boolean;
+  onProgress: (progress: ExportProgress) => void;
+}
+
 async function seekVideoTo(video: HTMLVideoElement, targetTime: number): Promise<void> {
   const clamped = Math.max(0, Math.min(Math.max(0, video.duration - 0.03), targetTime));
   if (Math.abs(video.currentTime - clamped) < 0.008) return;
@@ -651,5 +673,274 @@ export async function exportSymphoniaVideo(options: ExportMp4Options): Promise<v
       progress: 0,
       message: err instanceof Error ? err.message : "Gagal mengekspor video.",
     });
+  }
+}
+
+/**
+ * Real-time MP4/WebM export on desktop that captures live tab audio (including full YouTube song audio!)
+ * via the browser's native getDisplayMedia("Also allow tab audio") dialog.
+ */
+export async function exportSymphoniaWithTabAudio(options: ExportTabAudioOptions): Promise<void> {
+  const {
+    aspectRatio,
+    background,
+    typography,
+    lines,
+    exportStartSec,
+    exportDurationSec,
+    syncTrimSec,
+    videoElement,
+    imageElement,
+    fileName,
+    startMediaAtExportStart,
+    stopMedia,
+    getLiveSongTimeSec,
+    shouldAbort,
+    onProgress,
+  } = options;
+
+  const duration = Math.min(30, Math.max(1, exportDurationSec));
+  let displayStream: MediaStream | null = null;
+  let exportVideo: HTMLVideoElement | null = null;
+  let recorder: MediaRecorder | null = null;
+
+  try {
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getDisplayMedia) {
+      throw new Error(
+        "Browser ini belum mendukung rekam audio tab. Gunakan Chrome/Edge/Brave desktop, pindah ke Audio 30d, atau unggah MP3.",
+      );
+    }
+
+    onProgress({
+      status: "preparing",
+      progress: 3,
+      message: 'Pilih tab ini di dialog browser dan aktifkan "Also allow tab audio"...',
+    });
+
+    const displayOptions: DisplayMediaStreamOptions & {
+      preferCurrentTab?: boolean;
+      selfBrowserSurface?: string;
+    } = {
+      video: true,
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      } as MediaTrackConstraints,
+      preferCurrentTab: true,
+      selfBrowserSurface: "include",
+    };
+
+    displayStream = await navigator.mediaDevices.getDisplayMedia(displayOptions);
+    const audioTracks = displayStream.getAudioTracks();
+    if (audioTracks.length === 0) {
+      throw new Error(
+        'Audio tab belum aktif. Ulangi dan nyalakan sakelar "Also allow tab audio" / "Share tab audio" di popup browser.',
+      );
+    }
+
+    const { width, height } = getCanvasDimensions(
+      aspectRatio,
+      background.videoWidth,
+      background.videoHeight,
+      "export",
+    );
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas 2D tidak tersedia.");
+
+    const samplerCanvas = document.createElement("canvas");
+    const contrastTracker = new DynamicContrastTracker();
+
+    if (background.mode === "video" && background.videoUrl) {
+      exportVideo = document.createElement("video");
+      exportVideo.src = background.videoUrl;
+      exportVideo.muted = true;
+      exportVideo.playsInline = true;
+      exportVideo.preload = "auto";
+      await new Promise<void>((resolve) => {
+        const done = () => resolve();
+        exportVideo!.addEventListener("loadeddata", done, { once: true });
+        setTimeout(done, 2000);
+      });
+      exportVideo.currentTime = background.videoTrimStart;
+    } else if (background.mode === "video" && videoElement) {
+      exportVideo = videoElement;
+    }
+
+    const canvasStream = canvas.captureStream(30);
+    const combinedStream = new MediaStream([...canvasStream.getVideoTracks(), ...audioTracks]);
+
+    const mimeCandidates = [
+      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+      "video/mp4;codecs=avc1,mp4a.40.2",
+      "video/mp4",
+      "video/webm;codecs=vp9,opus",
+      "video/webm;codecs=vp8,opus",
+      "video/webm",
+    ];
+    const mimeType =
+      mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? "video/webm";
+    const ext = mimeType.includes("mp4") ? "mp4" : "webm";
+
+    recorder = new MediaRecorder(combinedStream, {
+      mimeType,
+      videoBitsPerSecond: 6_000_000,
+      audioBitsPerSecond: 192_000,
+    });
+
+    const chunks: BlobPart[] = [];
+    recorder.ondataavailable = (e) => {
+      if (e.data.size > 0) chunks.push(e.data);
+    };
+
+    const stoppedPromise = new Promise<Blob>((resolve) => {
+      recorder!.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
+    });
+
+    onProgress({
+      status: "preparing",
+      progress: 8,
+      message: "Memulai lagu & menyiapkan rekaman audio...",
+    });
+
+    await startMediaAtExportStart();
+
+    if (shouldAbort?.()) {
+      throw new Error("Rekaman dibatalkan.");
+    }
+
+    if (exportVideo && background.mode === "video") {
+      exportVideo.currentTime = background.videoTrimStart;
+      exportVideo.play().catch(() => {});
+    }
+
+    renderSymphoniaFrame({
+      ctx,
+      canvas,
+      samplerCanvas,
+      contrastTracker,
+      background,
+      typography,
+      lines,
+      trackTimeSec: exportStartSec + syncTrimSec,
+      videoElement: exportVideo,
+      imageElement,
+      instantContrast: true,
+    });
+
+    let stoppedByUser = false;
+    const onTrackEnded = () => {
+      stoppedByUser = true;
+      if (recorder && recorder.state === "recording") recorder.stop();
+    };
+    audioTracks[0].addEventListener("ended", onTrackEnded, { once: true });
+
+    recorder.start(250);
+    const startWall = performance.now();
+    const videoTrimEnd = background.videoTrimEnd;
+    const videoTrimStart = background.videoTrimStart;
+
+    let aborted = false;
+    await new Promise<void>((resolve) => {
+      const tick = () => {
+        const elapsed = (performance.now() - startWall) / 1000;
+        if (shouldAbort?.()) {
+          aborted = true;
+          if (recorder && recorder.state === "recording") recorder.stop();
+          resolve();
+          return;
+        }
+        if (stoppedByUser || elapsed >= duration || !recorder || recorder.state !== "recording") {
+          if (recorder && recorder.state === "recording") recorder.stop();
+          resolve();
+          return;
+        }
+
+        if (
+          exportVideo &&
+          background.mode === "video" &&
+          videoTrimEnd > videoTrimStart &&
+          exportVideo.currentTime >= videoTrimEnd - 0.05
+        ) {
+          exportVideo.currentTime = videoTrimStart;
+        }
+
+        const liveSongTime = getLiveSongTimeSec();
+        renderSymphoniaFrame({
+          ctx,
+          canvas,
+          samplerCanvas,
+          contrastTracker,
+          background,
+          typography,
+          lines,
+          trackTimeSec: liveSongTime + syncTrimSec,
+          videoElement: exportVideo,
+          imageElement,
+          instantContrast: false,
+        });
+
+        const pct = Math.min(96, Math.round(10 + (elapsed / duration) * 86));
+        onProgress({
+          status: "encoding",
+          progress: pct,
+          message: `Merekam video + audio (${elapsed.toFixed(1)}d / ${duration}d)...`,
+        });
+
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+
+    audioTracks[0].removeEventListener("ended", onTrackEnded);
+
+    if (aborted) {
+      await stoppedPromise;
+      onProgress({ status: "idle", progress: 0, message: "" });
+      return;
+    }
+
+    onProgress({ status: "muxing", progress: 98, message: "Menyimpan file video..." });
+    const blob = await stoppedPromise;
+    const finalName = downloadBlob(blob, fileName, ext);
+
+    onProgress({
+      status: "done",
+      progress: 100,
+      message: `Selesai! ${finalName} (${duration}d) lengkap dengan audio lagu berhasil diunduh.`,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "NotAllowedError") {
+      onProgress({
+        status: "error",
+        progress: 0,
+        message: 'Izin rekam dibatalkan. Klik Unduh lagi dan aktifkan "Also allow tab audio" bila ingin menyertakan suara.',
+      });
+    } else {
+      onProgress({
+        status: "error",
+        progress: 0,
+        message: err instanceof Error ? err.message : "Gagal merekam audio tab.",
+      });
+    }
+  } finally {
+    stopMedia();
+    if (displayStream) {
+      displayStream.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // Ignore
+        }
+      });
+    }
+    if (exportVideo && exportVideo !== videoElement) {
+      exportVideo.pause();
+      exportVideo.src = "";
+    }
   }
 }
